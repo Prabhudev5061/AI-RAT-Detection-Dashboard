@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI RAT Detection — Cyber Security Monitoring</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body class="theme-neon">
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🛡️</div>
+        <div>
+          <h1>AI RAT Detection</h1>
+          <p>Next-Gen Cyber Security</p>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Dashboard Navigation">
+        <button class="nav-btn active" data-page="dashboard">📊 Dashboard</button>
+        <button class="nav-btn" data-page="live">⚡ Live Monitor</button>
+        <button class="nav-btn" data-page="processes">🔍 Process Analysis</button>
+        <button class="nav-btn" data-page="network">🌐 Network Monitor</button>
+        <button class="nav-btn" data-page="security">🛡️ Security Tools</button>
+        <button class="nav-btn" data-page="logs">📜 Event Logs</button>
+        <button class="nav-btn" data-page="reports">📑 Reports</button>
+        <button class="nav-btn" data-page="settings">⚙️ Settings</button>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="quick-controls">
+        <h5>⚙️ Quick Controls</h5>
+        <label class="toggle-row">
+          <input type="checkbox" id="autoRefreshToggle" checked />
+          <span>Auto Refresh (<span id="refreshRateLabel">5</span>s)</span>
+        </label>
+        <button class="btn btn-secondary full-width" id="forceRefreshBtn">🔄 Force Refresh Now</button>
+      </div>
+
+      <div class="sidebar-badge">
+        <div class="badge-tagline">DETECT · ANALYSE · PREVENT</div>
+        <div class="badge-sub">CYBER SECURITY NEVER SLEEPS</div>
+        <div class="badge-ver">v1.0.0 | AI Powered · Vercel</div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main-content">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">☰</button>
+
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="globalSearch"
+            placeholder="🔍 Search processes, connections, or threats..."
+            aria-label="Search processes, connections, or threats"
+          />
+        </div>
+
+        <div class="topbar-badge">
+          <span class="topbar-icon">📅</span>
+          <div>
+            <div class="mono strong" id="clockDate">-- --- ----</div>
+            <div class="mono muted small" id="clockTime">--:--:--</div>
+          </div>
+        </div>
+
+        <div class="topbar-badge">
+          <span class="status-dot safe" id="engineDot"></span>
+          <div>
+            <div class="strong" id="engineStatusText">AI Engine Active</div>
+            <div class="muted small" id="refreshMetaText">Auto Refresh: 5s</div>
+          </div>
+        </div>
+
+        <div class="privacy-pill privacy-idle" id="privacyPill" title="No apps accessing Camera, Microphone, or Remote Desktop">
+          <span>🛡️</span>
+          <span>Privacy Secure</span>
+        </div>
+      </header>
+
+      <!-- PAGE 1: DASHBOARD -->
+      <section class="page active" id="page-dashboard">
+        <div class="grid-4">
+          <div class="kpi-card kpi-blue">
+            <div class="kpi-header"><span>CPU Usage</span><div class="kpi-icon">⚡</div></div>
+            <div class="kpi-value" id="kpiCpu">--%</div>
+            <div class="kpi-sub" id="kpiCpuSub">8 Cores Monitored</div>
+          </div>
+          <div class="kpi-card kpi-purple">
+            <div class="kpi-header"><span>RAM Usage</span><div class="kpi-icon">💾</div></div>
+            <div class="kpi-value" id="kpiRam">--%</div>
+            <div class="kpi-sub" id="kpiRamSub">-- GB / -- GB</div>
+          </div>
+          <div class="kpi-card kpi-gold">
+            <div class="kpi-header"><span>Disk Usage</span><div class="kpi-icon">💽</div></div>
+            <div class="kpi-value" id="kpiDisk">--%</div>
+            <div class="kpi-sub" id="kpiDiskSub">-- GB / -- GB</div>
+          </div>
+          <div class="kpi-card kpi-green">
+            <div class="kpi-header"><span>Total Processes</span><div class="kpi-icon">⚙️</div></div>
+            <div class="kpi-value" id="kpiProcs">--</div>
+            <div class="kpi-sub">Active Tasks Running</div>
+          </div>
+        </div>
+
+        <div class="grid-4 section-gap">
+          <div class="card chart-card">
+            <h6>CPU Usage History</h6>
+            <div class="chart-box-sm"><canvas id="chartCpu"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h6>RAM Usage History</h6>
+            <div class="chart-box-sm"><canvas id="chartRam"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h6>Disk Usage History</h6>
+            <div class="chart-box-sm"><canvas id="chartDisk"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h6>Network Usage (Up / Down KB/s)</h6>
+            <div class="chart-box-sm"><canvas id="chartNet"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-3 section-gap">
+          <div class="card">
+            <div class="panel-head">
+              <h6>⚡ Top Active Processes</h6>
+              <button class="link-btn" data-jump="processes">View All →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Process</th><th>PID</th><th>CPU%</th><th>RAM%</th></tr></thead>
+                <tbody id="dashProcsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="panel-head">
+              <h6>🌐 Active Network Connections</h6>
+              <button class="link-btn" data-jump="network">View All →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Local</th><th>Remote</th><th>Status</th></tr></thead>
+                <tbody id="dashConnsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="panel-head">
+              <h6>⚠️ Suspicious Port Detection</h6>
+              <button class="link-btn danger" data-jump="network">View All →</button>
+            </div>
+            <div id="dashSuspiciousWrap"></div>
+          </div>
+        </div>
+
+        <div class="grid-row-4 section-gap">
+          <div class="card shield-card" id="aiShieldCard">
+            <div class="muted small center-text">AI Prediction</div>
+            <div class="shield-icon" id="aiShieldIcon">🛡️</div>
+            <div class="shield-title safe" id="aiShieldTitle">System is Safe</div>
+            <div class="muted small" id="aiShieldSub">No RAT activity detected</div>
+          </div>
+
+          <div class="card gauge-card">
+            <div class="muted small center-text">Risk Score</div>
+            <div class="gauge-wrap">
+              <canvas id="chartRisk"></canvas>
+              <div class="gauge-label safe" id="riskScoreLabel">5%</div>
+            </div>
+            <div class="muted small center-text" id="threatLevelLabel">Normal</div>
+          </div>
+
+          <div class="card">
+            <div class="panel-head"><h6>🔐 Security Status</h6></div>
+            <div class="check-list" id="securityChecklist"></div>
+          </div>
+
+          <div class="card">
+            <div class="panel-head">
+              <h6>🕒 Event Timeline</h6>
+              <button class="link-btn" data-jump="logs">View All →</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Time</th><th>Event</th><th>Severity</th></tr></thead>
+                <tbody id="dashEventsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-gap">
+          <div class="muted small section-title">💡 AI Recommendations</div>
+          <div class="grid-4">
+            <div class="rec-card">
+              <div class="rec-icon">🔄</div>
+              <h5>Keep your system updated</h5>
+              <p>Install latest OS security patches to close known kernel and socket vulnerabilities.</p>
+            </div>
+            <div class="rec-card">
+              <div class="rec-icon">✉️</div>
+              <h5>Avoid unknown email attachments</h5>
+              <p>Prevent dropper malware and macro-based RAT staging vectors from executing.</p>
+            </div>
+            <div class="rec-card">
+              <div class="rec-icon">🛡️</div>
+              <h5>Monitor startup programs</h5>
+              <p>Audit Windows Run registry keys regularly for persistent unauthorized binaries.</p>
+            </div>
+            <div class="rec-card">
+              <div class="rec-icon">🧱</div>
+              <h5>Use a firewall for added protection</h5>
+              <p>Enforce strict inbound and outbound port rules to isolate C2 communication channels.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: LIVE MONITOR -->
+      <section class="page" id="page-live">
+        <div class="page-header">
+          <h2>⚡ Live System & Network Telemetry</h2>
+          <p>High-resolution real-time stream of logical CPU cores, bandwidth rates, and host context.</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h6>Logical CPU Cores Distribution</h6>
+            <div class="chart-box-lg"><canvas id="chartCores"></canvas></div>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <h6>Network Bandwidth I/O Stream</h6>
+              <div class="grid-2 metrics-mini">
+                <div class="mini-metric">
+                  <span class="muted small">Upload Speed</span>
+                  <strong id="liveUpSpeed">-- KB/s</strong>
+                  <span class="muted small" id="liveUpTotal">-- MB total</span>
+                </div>
+                <div class="mini-metric">
+                  <span class="muted small">Download Speed</span>
+                  <strong id="liveDownSpeed">-- KB/s</strong>
+                  <span class="muted small" id="liveDownTotal">-- MB total</span>
+                </div>
+              </div>
+            </div>
+            <div class="card info-card">
+              <h6>System & Environment Status</h6>
+              <dl class="info-list" id="envInfoList"></dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 3: PROCESS ANALYSIS -->
+      <section class="page" id="page-processes">
+        <div class="page-header">
+          <h2>🔍 Process Analysis & Hierarchy Tree</h2>
+          <p>Deep inspection of running executables, path provenance, risk scoring, and parent-child lineage.</p>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab-group="proc" data-tab="list">Active Process List & Risk</button>
+          <button class="tab-btn" data-tab-group="proc" data-tab="tree">Parent-Child Process Tree</button>
+        </div>
+
+        <div class="tab-pane active" data-tab-pane="proc:list">
+          <div class="card">
+            <div class="toolbar">
+              <input type="search" id="procFilter" placeholder="Filter by process name or PID..." />
+              <div class="kill-row">
+                <input type="number" id="killPidInput" min="1" placeholder="PID to terminate" />
+                <button class="btn btn-danger" id="killProcBtn">Kill Process</button>
+              </div>
+            </div>
+            <div id="killFeedback" class="feedback-msg"></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>PID</th><th>Name</th><th>CPU%</th><th>RAM%</th><th>Risk</th><th>User</th><th>Executable Path</th></tr></thead>
+                <tbody id="fullProcsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" data-tab-pane="proc:tree">
+          <div class="card">
+            <h6>Parent-Child Process Relationship Table</h6>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Parent Process</th><th>PPID</th><th>→</th><th>Child Process</th><th>PID</th></tr></thead>
+                <tbody id="parentChildBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 4: NETWORK MONITOR -->
+      <section class="page" id="page-network">
+        <div class="page-header">
+          <h2>🌐 Network Socket & Port Inspection</h2>
+          <p>Active TCP/UDP sockets, remote endpoint telemetry, and known RAT/C2 port signature matches.</p>
+        </div>
+        <div class="grid-net">
+          <div class="card">
+            <h6>Active Network Sockets</h6>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>PID</th><th>Process</th><th>Proto</th><th>Local Address</th><th>Remote Address</th><th>Status</th><th>Risk</th></tr></thead>
+                <tbody id="fullConnsBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h6>Protocol Distribution</h6>
+            <div class="chart-box-md"><canvas id="chartProto"></canvas></div>
+          </div>
+        </div>
+        <div class="card section-gap">
+          <h6>🚨 Suspicious Ports Identified</h6>
+          <div id="fullSuspiciousWrap"></div>
+        </div>
+      </section>
+
+      <!-- PAGE 5: SECURITY TOOLS -->
+      <section class="page" id="page-security">
+        <div class="page-header">
+          <h2>🛡️ Cyber Security Tools & RAT Behavior Engine</h2>
+          <p>Audit startup persistence entries and trigger live threat & privacy indicator simulations.</p>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab-group="sec" data-tab="sim">🧪 Attack Simulation / Test RAT</button>
+          <button class="tab-btn" data-tab-group="sec" data-tab="startup">Startup Persistence Audit</button>
+        </div>
+
+        <div class="tab-pane active" data-tab-pane="sec:sim">
+          <div class="card">
+            <h6>📱 Phone-Style Privacy Indicators Simulation</h6>
+            <p class="muted small">Safely trigger real-time alerts, risk score escalation, and glowing header privacy indicators.</p>
+            <div class="grid-4 section-gap-sm">
+              <button class="btn btn-sim btn-cam" id="simCamBtn">🟢 Simulate Camera</button>
+              <button class="btn btn-sim btn-mic" id="simMicBtn">🟠 Simulate Mic</button>
+              <button class="btn btn-sim btn-remote" id="simRemoteBtn">🔴 Simulate Remote Desktop</button>
+              <button class="btn btn-secondary" id="simResetBtn">🧹 Reset All Sims</button>
+            </div>
+          </div>
+
+          <div class="card section-gap">
+            <h6>🚨 Network RAT Attack Simulation</h6>
+            <p class="muted small">Inject a simulated Metasploit/Meterpreter reverse shell (<code>svchost_updater.exe</code> on port 4444 from <code>%TEMP%</code>).</p>
+            <div class="sim-rat-row">
+              <button class="btn btn-danger" id="simRatBtn">🚨 Simulate Metasploit Reverse Shell (Port 4444)</button>
+              <span class="sim-status" id="simRatStatus">Simulation Inactive</span>
+            </div>
+          </div>
+
+          <div class="card section-gap">
+            <h6>Active Alerts</h6>
+            <div id="activeAlertsWrap"></div>
+          </div>
+        </div>
+
+        <div class="tab-pane" data-tab-pane="sec:startup">
+          <div class="card">
+            <h6>Windows Startup Registry Programs (HKCU / HKLM Run Keys)</h6>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Name</th><th>Path</th><th>Source</th></tr></thead>
+                <tbody id="startupBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 6: EVENT LOGS -->
+      <section class="page" id="page-logs">
+        <div class="page-header">
+          <h2>📜 Security Event Audit Trail</h2>
+          <p>Audit records of baseline scans, privacy sensor events, and simulated threat detections.</p>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <label class="inline-label">Filter by Severity:
+              <select id="severityFilter">
+                <option value="All">All</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Warning">Warning</option>
+                <option value="Info">Info</option>
+              </select>
+            </label>
+            <button class="btn btn-secondary" id="clearLogsBtn">Clear Simulated Logs</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Timestamp</th><th>Type</th><th>Severity</th><th>Process</th><th>PID</th><th>Description</th><th>Details</th></tr></thead>
+              <tbody id="fullEventsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 7: REPORTS -->
+      <section class="page" id="page-reports">
+        <div class="page-header">
+          <h2>📑 Security Reports & Data Export</h2>
+          <p>Generate executive-ready forensic PDF summaries and raw CSV telemetry snapshots directly via Vercel serverless API.</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h6>📄 Forensic PDF Audit Report</h6>
+            <p class="muted">Includes hostname, risk score, hardware telemetry, suspicious ports, privacy sensor state, and recent audit events — reflecting any active threat simulations.</p>
+            <button class="btn btn-primary" id="downloadPdfBtn">⬇️ Download PDF Security Report</button>
+          </div>
+          <div class="card">
+            <h6>📊 CSV Data Snapshots</h6>
+            <p class="muted">Export running processes and active TCP/UDP sockets for SIEM ingestion or offline spreadsheet analysis.</p>
+            <div class="btn-row">
+              <button class="btn btn-secondary" id="downloadProcCsvBtn">⬇️ Running Processes (CSV)</button>
+              <button class="btn btn-secondary" id="downloadConnCsvBtn">⬇️ Active Sockets (CSV)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 8: SETTINGS -->
+      <section class="page" id="page-settings">
+        <div class="page-header">
+          <h2>⚙️ System Settings & Customization</h2>
+          <p>Configure visual theme, telemetry refresh cadence, and inspect deployment mode.</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h6>🎨 Theme Selection</h6>
+            <div class="radio-stack">
+              <label class="radio-card">
+                <input type="radio" name="themeChoice" value="neon" checked />
+                <div>
+                  <strong>Neon Cyberpunk</strong>
+                  <div class="muted small">Electric cyan, purple, gold, and emerald accents</div>
+                </div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="themeChoice" value="crimson" />
+                <div>
+                  <strong>Crimson Red / Blood Cyber</strong>
+                  <div class="muted small">Deep obsidian and glowing crimson threat borders</div>
+                </div>
+              </label>
+            </div>
+          </div>
+          <div class="card">
+            <h6>⏱️ Auto Refresh Cadence</h6>
+            <p class="muted small">Polling interval for <code>/api/telemetry</code></p>
+            <input type="range" id="refreshSlider" min="0" max="4" step="1" value="2" class="slider" />
+            <div class="slider-labels">
+              <span>1s</span><span>2s</span><span>5s</span><span>10s</span><span>15s</span>
+            </div>
+            <p class="strong" style="margin-top: 12px;">Current: <span id="settingsRateValue">5 seconds</span></p>
+          </div>
+        </div>
+
+        <div class="card section-gap">
+          <h6>☁️ Deployment Mode</h6>
+          <p class="muted">
+            Running on <strong>Vercel Serverless</strong> using live demo telemetry processed through the same heuristic risk-scoring engine and RAT signature catalog as the desktop app.
+            For live local OS telemetry (<code>psutil</code> &amp; Windows CapabilityAccessManager registry hooks), run <code>./run-dashboard.sh</code> or <code>run.bat</code> locally.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

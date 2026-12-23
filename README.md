@@ -96,7 +96,7 @@ Ensure Python 3.10+ (tested and verified on Python 3.14 on Windows) is installed
 python -m pip install -r requirements.txt
 ```
 
-### 3. Quick Run
+### 3. Quick Run (Local)
 
 - **Linux / macOS:** `./run-dashboard.sh` (creates `.venv`, installs dependencies once, opens `http://localhost:8501`)
 - **Windows:** `pip install -r requirements.txt`, then double-click `run.bat` (or `run_desktop_overlay.bat` for the floating privacy dot)
@@ -106,6 +106,12 @@ Or launch directly from your terminal:
 python -m streamlit run app.py
 ```
 Open your browser at: `http://localhost:8501`
+
+### 4. Cloud Deployment (Vercel)
+
+Because Streamlit requires persistent WebSockets (not supported on Vercel serverless functions), this repo also includes a Vercel-ready web dashboard (`public/` + zero-dependency Node.js serverless API in `api/` + `vercel.json`) implementing the same heuristic risk engine, privacy sensor simulations, live charts, and PDF/CSV audit exports.
+
+Deploy via Vercel CLI (`npx vercel --prod`) or by importing this GitHub repository in the Vercel dashboard (Framework Preset: **Other**, Output Directory: **public**).
 
 ---
 

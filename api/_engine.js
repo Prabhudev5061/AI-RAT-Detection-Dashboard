@@ -1,0 +1,614 @@
+/**
+ * Shared telemetry generator, heuristic RAT risk engine, and pure-JS PDF/CSV builder.
+ * Mirrors thresholds and signatures from config.py and core/behavior_engine.py
+ * so the Vercel cloud deployment runs fast with zero heavy Python dependencies.
+ */
+
+const SUSPICIOUS_PORTS = {
+  4444: { threat: "Metasploit / Meterpreter / Backdoor", risk: "High" },
+  5555: { threat: "ADB Remote / Android RAT", risk: "High" },
+  1337: { threat: "DarkComet / Elite Backdoor", risk: "High" },
+  1604: { threat: "DarkComet RAT", risk: "High" },
+  200: { threat: "Gh0st RAT / Trojan", risk: "High" },
+  7777: { threat: "Poison Ivy RAT", risk: "High" },
+  6667: { threat: "IRC Botnet C2 Channel", risk: "High" },
+  31337: { threat: "Back Orifice Trojan", risk: "High" },
+  1150: { threat: "SpyNet RAT Default Port", risk: "High" },
+  3389: { threat: "RDP (Remote Desktop Protocol)", risk: "Medium" },
+  5900: { threat: "VNC Remote Framebuffer Access", risk: "Medium" },
+  8080: { threat: "HTTP Alt / Web Shell / Proxy", risk: "Medium" },
+  8888: { threat: "Custom Proxy / Reverse Shell", risk: "Medium" },
+  9999: { threat: "Urgent Backdoor / Test Port", risk: "Medium" }
+};
+
+const SUSPICIOUS_PATH_KEYWORDS = [
+  "\\appdata\\local\\temp",
+  "\\windows\\temp",
+  "\\users\\public",
+  "\\appdata\\roaming\\microsoft\\windows\\start menu\\programs\\startup"
+];
+
+const BENIGN_SYSTEM_PROCESSES = new Set([
+  "system", "system idle process", "registry", "smss.exe", "csrss.exe",
+  "wininit.exe", "services.exe", "lsass.exe", "svchost.exe", "fontdrvhost.exe",
+  "winlogon.exe", "explorer.exe", "taskhostw.exe", "dwm.exe", "searchindexer.exe",
+  "runtimebroker.exe", "shellexperiencehost.exe", "applicationframehost.exe",
+  "python.exe", "streamlit.exe", "conhost.exe"
+]);
+
+const RISK_LEVEL_ELEVATED = 40;
+const RISK_LEVEL_HIGH = 70;
+
+function randBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function formatTime(date) {
+  return date.toTimeString().slice(0, 8);
+}
+
+function formatDateTime(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function analyzeProcessRisk(proc) {
+  const nameLower = String(proc.name || "").toLowerCase();
+  const exeLower = String(proc.exe || "").toLowerCase();
+  const cpu = Number(proc.cpu_percent || 0);
+
+  if (BENIGN_SYSTEM_PROCESSES.has(nameLower)) {
+    return { score: 0, reasons: ["Legitimate Windows System Process"], level: "Low" };
+  }
+
+  let score = 0;
+  const reasons = [];
+
+  for (const kw of SUSPICIOUS_PATH_KEYWORDS) {
+    if (exeLower.includes(kw)) {
+      score += 35;
+      reasons.push(`Executes from suspicious directory (${kw})`);
+      break;
+    }
+  }
+
+  if (cpu > 80) {
+    score += 25;
+    reasons.push(`Abnormally high CPU utilization (${cpu.toFixed(1)}%)`);
+  } else if (cpu > 45) {
+    score += 10;
+    reasons.push(`Elevated CPU consumption (${cpu.toFixed(1)}%)`);
+  }
+
+  if (nameLower.endsWith(".scr") || nameLower.endsWith(".vbs") || nameLower.endsWith(".bat")) {
+    score += 30;
+    reasons.push(`Executes via script/screensaver wrapper: ${nameLower}`);
+  }
+
+  score = Math.min(100, score);
+  const level = score >= RISK_LEVEL_HIGH ? "High" : score >= RISK_LEVEL_ELEVATED ? "Medium" : "Low";
+  return { score, reasons, level };
+}
+
+function buildTelemetrySnapshot(sims = {}) {
+  const now = new Date();
+  const perCpu = Array.from({ length: 8 }, () => round1(randBetween(6, 38) + (sims.rat ? randBetween(12, 26) : 0)));
+  const cpuPercent = round1(Math.min(99, perCpu.reduce((a, b) => a + b, 0) / perCpu.length));
+  const ramTotal = 16.0;
+  const ramPercent = round1(randBetween(38, 52) + (sims.rat ? 8 : 0));
+  const ramUsed = round2((ramPercent / 100) * ramTotal);
+  const diskTotal = 512.0;
+  const diskPercent = round1(randBetween(54.2, 54.6));
+  const diskUsed = round1((diskPercent / 100) * diskTotal);
+  const totalProcesses = Math.floor(randBetween(198, 226)) + (sims.rat ? 2 : 0);
+
+  const sentSpeed = round2(randBetween(18, 95) + (sims.rat ? randBetween(140, 290) : 0));
+  const recvSpeed = round2(randBetween(64, 240) + (sims.camera ? 180 : 0) + (sims.remote ? 260 : 0));
+
+  const processes = [
+    { pid: 4812, name: "chrome.exe", cpu_percent: round1(randBetween(3.2, 9.8)), memory_percent: round2(randBetween(5.4, 7.1)), exe: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", user: "SOC-Analyst", status: "running", threads: 42 },
+    { pid: 2140, name: "Code.exe", cpu_percent: round1(randBetween(1.8, 6.2)), memory_percent: round2(randBetween(4.1, 5.5)), exe: "C:\\Users\\Analyst\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", user: "SOC-Analyst", status: "running", threads: 28 },
+    { pid: 1024, name: "explorer.exe", cpu_percent: round1(randBetween(0.6, 2.4)), memory_percent: round2(randBetween(1.9, 2.6)), exe: "C:\\Windows\\explorer.exe", user: "SOC-Analyst", status: "running", threads: 36 },
+    { pid: 812, name: "svchost.exe", cpu_percent: round1(randBetween(0.4, 1.9)), memory_percent: round2(randBetween(1.1, 1.8)), exe: "C:\\Windows\\System32\\svchost.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 24 },
+    { pid: 3420, name: "python.exe", cpu_percent: round1(randBetween(1.2, 4.5)), memory_percent: round2(randBetween(1.4, 2.2)), exe: "C:\\Python313\\python.exe", user: "SOC-Analyst", status: "running", threads: 14 },
+    { pid: 6190, name: "MsMpEng.exe", cpu_percent: round1(randBetween(0.9, 3.8)), memory_percent: round2(randBetween(2.3, 3.1)), exe: "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MsMpEng.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 31 },
+    { pid: 1584, name: "dwm.exe", cpu_percent: round1(randBetween(0.7, 2.6)), memory_percent: round2(randBetween(0.9, 1.4)), exe: "C:\\Windows\\System32\\dwm.exe", user: "Window Manager\\DWM-1", status: "running", threads: 18 },
+    { pid: 4096, name: "Discord.exe", cpu_percent: round1(randBetween(0.3, 1.6)), memory_percent: round2(randBetween(1.6, 2.4)), exe: "C:\\Users\\Analyst\\AppData\\Local\\Discord\\Discord.exe", user: "SOC-Analyst", status: "running", threads: 21 },
+    { pid: 720, name: "lsass.exe", cpu_percent: round1(randBetween(0.1, 0.5)), memory_percent: round2(randBetween(0.3, 0.6)), exe: "C:\\Windows\\System32\\lsass.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 12 },
+    { pid: 552, name: "services.exe", cpu_percent: round1(randBetween(0.1, 0.4)), memory_percent: round2(randBetween(0.2, 0.4)), exe: "C:\\Windows\\System32\\services.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 10 },
+    { pid: 3120, name: "SearchIndexer.exe", cpu_percent: round1(randBetween(0.2, 1.1)), memory_percent: round2(randBetween(0.6, 1.0)), exe: "C:\\Windows\\System32\\SearchIndexer.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 16 },
+    { pid: 2988, name: "conhost.exe", cpu_percent: round1(randBetween(0.0, 0.3)), memory_percent: round2(randBetween(0.1, 0.3)), exe: "C:\\Windows\\System32\\conhost.exe", user: "SOC-Analyst", status: "running", threads: 4 }
+  ];
+
+  if (sims.rat) {
+    processes.unshift({
+      pid: 3392,
+      name: "svchost_updater.exe",
+      cpu_percent: round1(randBetween(52, 86)),
+      memory_percent: round2(randBetween(2.8, 4.9)),
+      exe: "C:\\Users\\Analyst\\AppData\\Local\\Temp\\svchost_updater.exe",
+      user: "SOC-Analyst",
+      status: "running",
+      threads: 9
+    });
+  }
+
+  const connections = [
+    { pid: 4812, process_name: "chrome.exe", protocol: "TCP", local_address: "192.168.1.105:52410", remote_address: "142.250.195.14:443", remote_ip: "142.250.195.14", remote_port: 443, local_port: 52410, status: "ESTABLISHED" },
+    { pid: 4812, process_name: "chrome.exe", protocol: "UDP", local_address: "192.168.1.105:58102", remote_address: "172.217.163.46:443", remote_ip: "172.217.163.46", remote_port: 443, local_port: 58102, status: "ESTABLISHED" },
+    { pid: 2140, process_name: "Code.exe", protocol: "TCP", local_address: "192.168.1.105:53118", remote_address: "13.107.246.40:443", remote_ip: "13.107.246.40", remote_port: 443, local_port: 53118, status: "ESTABLISHED" },
+    { pid: 3420, process_name: "python.exe", protocol: "TCP", local_address: "127.0.0.1:8501", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 8501, status: "LISTEN" },
+    { pid: 4096, process_name: "Discord.exe", protocol: "UDP", local_address: "192.168.1.105:60442", remote_address: "162.159.130.233:443", remote_ip: "162.159.130.233", remote_port: 443, local_port: 60442, status: "ESTABLISHED" },
+    { pid: 812, process_name: "svchost.exe", protocol: "TCP", local_address: "0.0.0.0:135", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 135, status: "LISTEN" },
+    { pid: 6190, process_name: "MsMpEng.exe", protocol: "TCP", local_address: "192.168.1.105:54201", remote_address: "20.190.159.68:443", remote_ip: "20.190.159.68", remote_port: 443, local_port: 54201, status: "ESTABLISHED" },
+    { pid: 812, process_name: "svchost.exe", protocol: "UDP", local_address: "192.168.1.105:5353", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 5353, status: "NONE" }
+  ];
+
+  if (sims.rat) {
+    connections.unshift({
+      pid: 3392,
+      process_name: "svchost_updater.exe",
+      protocol: "TCP",
+      local_address: "192.168.1.105:51204",
+      remote_address: "194.26.29.112:4444",
+      remote_ip: "194.26.29.112",
+      remote_port: 4444,
+      local_port: 51204,
+      status: "ESTABLISHED"
+    });
+  }
+
+  if (sims.remote) {
+    connections.unshift({
+      pid: 4104,
+      process_name: "AnyDesk.exe",
+      protocol: "TCP",
+      local_address: "192.168.1.105:7070",
+      remote_address: "185.220.101.44:7070",
+      remote_ip: "185.220.101.44",
+      remote_port: 7070,
+      local_port: 7070,
+      status: "ESTABLISHED"
+    });
+  }
+
+  const annotatedConnections = connections.map((c) => {
+    const matchPort = SUSPICIOUS_PORTS[c.remote_port] ? c.remote_port : SUSPICIOUS_PORTS[c.local_port] ? c.local_port : null;
+    if (matchPort) {
+      return {
+        ...c,
+        is_suspicious: true,
+        threat_label: SUSPICIOUS_PORTS[matchPort].threat,
+        risk_level: SUSPICIOUS_PORTS[matchPort].risk
+      };
+    }
+    return { ...c, is_suspicious: false, threat_label: "", risk_level: "Low" };
+  });
+
+  const suspiciousPorts = [];
+  const seen = new Set();
+  for (const c of annotatedConnections) {
+    const port = SUSPICIOUS_PORTS[c.remote_port] ? c.remote_port : SUSPICIOUS_PORTS[c.local_port] ? c.local_port : null;
+    if (port) {
+      const key = `${port}-${c.process_name}-${c.status}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        suspiciousPorts.push({
+          port,
+          process: c.process_name,
+          pid: c.pid,
+          threat: SUSPICIOUS_PORTS[port].threat,
+          risk_level: SUSPICIOUS_PORTS[port].risk,
+          remote_address: c.remote_address,
+          status: c.status
+        });
+      }
+    }
+  }
+
+  const parentChild = [
+    { parent_name: "wininit.exe", child_name: "services.exe", ppid: 492, pid: 552 },
+    { parent_name: "services.exe", child_name: "svchost.exe", ppid: 552, pid: 812 },
+    { parent_name: "services.exe", child_name: "MsMpEng.exe", ppid: 552, pid: 6190 },
+    { parent_name: "userinit.exe", child_name: "explorer.exe", ppid: 940, pid: 1024 },
+    { parent_name: "explorer.exe", child_name: "chrome.exe", ppid: 1024, pid: 4812 },
+    { parent_name: "explorer.exe", child_name: "Code.exe", ppid: 1024, pid: 2140 },
+    { parent_name: "Code.exe", child_name: "conhost.exe", ppid: 2140, pid: 2988 },
+    { parent_name: "conhost.exe", child_name: "python.exe", ppid: 2988, pid: 3420 }
+  ];
+  if (sims.rat) {
+    parentChild.unshift({ parent_name: "cmd.exe", child_name: "svchost_updater.exe", ppid: 3011, pid: 3392 });
+  }
+
+  const startupItems = [
+    { name: "SecurityHealthSystray", path: "%windir%\\system32\\SecurityHealthSystray.exe", source: "HKLM\\Run" },
+    { name: "OneDrive", path: "C:\\Users\\Analyst\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe /background", source: "HKCU\\Run" },
+    { name: "Discord", path: "C:\\Users\\Analyst\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", source: "HKCU\\Run" },
+    { name: "Realtek Audio Console", path: "C:\\Program Files\\Realtek\\Audio\\HDA\\RtkAudUService64.exe", source: "HKLM\\Run" }
+  ];
+  if (sims.rat) {
+    startupItems.unshift({
+      name: "SystemHostUpdater (Flagged)",
+      path: "C:\\Users\\Analyst\\AppData\\Local\\Temp\\svchost_updater.exe --silent",
+      source: "HKCU\\Run"
+    });
+  }
+
+  const metrics = {
+    cpu_percent: cpuPercent,
+    ram_percent: ramPercent,
+    ram_used_gb: ramUsed,
+    ram_total_gb: ramTotal,
+    disk_percent: diskPercent,
+    disk_used_gb: diskUsed,
+    disk_total_gb: diskTotal,
+    total_processes: totalProcesses,
+    per_cpu: perCpu,
+    boot_time: "2026-12-23 08:14:22",
+    sent_speed_kbps: sentSpeed,
+    recv_speed_kbps: recvSpeed,
+    sent_mb: round2(142.8 + (now.getMinutes() % 60) * 0.45),
+    recv_mb: round2(864.2 + (now.getMinutes() % 60) * 1.12),
+    timestamp: formatDateTime(now),
+    time_label: formatTime(now)
+  };
+
+  const behavior = evaluateBehavior({ metrics, processes, connections: annotatedConnections, suspiciousPorts, sims });
+
+  return {
+    mode: "cloud-demo",
+    hostname: "ai-rat-soc-edge-01",
+    logged_user: { username: "SOC-Analyst", terminal: "Web Console (Vercel)", login_time: metrics.boot_time },
+    metrics,
+    processes,
+    connections: annotatedConnections,
+    suspicious_ports: suspiciousPorts,
+    parent_child: parentChild,
+    startup_items: startupItems,
+    behavior
+  };
+}
+
+function evaluateBehavior({ metrics, processes, connections, suspiciousPorts, sims = {} }) {
+  let riskScore = 5;
+  const activeAlerts = [];
+  const suspiciousProcesses = [];
+
+  const cameraApps = sims.camera ? ["simulated_camera_feed.exe"] : [];
+  const micApps = sims.mic ? ["simulated_audio_listener.exe"] : [];
+  const remoteReasons = sims.remote ? ["Simulated AnyDesk Remote Desktop Hook"] : [];
+
+  if (sims.camera) {
+    riskScore += 20;
+    activeAlerts.push({
+      severity: "High",
+      type: "Camera Active",
+      message: `Webcam / Camera actively capturing: ${cameraApps.join(", ")}`
+    });
+  }
+
+  if (sims.mic) {
+    riskScore += 15;
+    activeAlerts.push({
+      severity: "Medium",
+      type: "Microphone Active",
+      message: `Microphone audio recording in progress: ${micApps.join(", ")}`
+    });
+  }
+
+  if (sims.remote) {
+    riskScore += 35;
+    activeAlerts.push({
+      severity: "Critical",
+      type: "Remote Desktop Intrusion",
+      message: `Remote Desktop / Screen Access Session Active: ${remoteReasons.join(", ")}`
+    });
+  }
+
+  for (const sp of suspiciousPorts || []) {
+    riskScore += 25;
+    activeAlerts.push({
+      severity: sp.risk_level,
+      type: "Network Anomaly",
+      message: `Suspicious RAT/C2 port ${sp.port} active by ${sp.process} (PID: ${sp.pid})`
+    });
+  }
+
+  for (const p of processes || []) {
+    const analysis = analyzeProcessRisk(p);
+    p.risk_score = analysis.score;
+    p.risk_level = analysis.level;
+    p.risk_reasons = analysis.reasons;
+    if (analysis.score >= RISK_LEVEL_ELEVATED) {
+      suspiciousProcesses.push(p);
+      riskScore += analysis.level === "High" ? 15 : 8;
+    }
+  }
+
+  const outbound = {};
+  for (const c of connections || []) {
+    if (c.remote_ip && !["0.0.0.0", "127.0.0.1"].includes(c.remote_ip)) {
+      outbound[c.process_name] = (outbound[c.process_name] || 0) + 1;
+    }
+  }
+  for (const [name, count] of Object.entries(outbound)) {
+    if (count > 20 && !["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "python.exe", "code.exe"].includes(name.toLowerCase())) {
+      riskScore += 15;
+      activeAlerts.push({
+        severity: "Medium",
+        type: "Outbound Flood",
+        message: `Process ${name} has high outbound connection fan-out (${count} connections)`
+      });
+    }
+  }
+
+  if ((metrics?.cpu_percent || 0) > 90) {
+    riskScore += 10;
+    activeAlerts.push({
+      severity: "Warning",
+      type: "Resource Spike",
+      message: `Overall CPU usage critical at ${metrics.cpu_percent.toFixed(1)}%`
+    });
+  }
+
+  riskScore = Math.max(5, Math.min(98, riskScore));
+
+  let threatLevel = "Normal";
+  let aiPredictionSafe = true;
+  let aiPredictionText = "System is Safe";
+  let overallHealth = "Optimal";
+
+  if (riskScore >= RISK_LEVEL_HIGH) {
+    threatLevel = "Critical Threat";
+    aiPredictionSafe = false;
+    aiPredictionText = "RAT / Malicious Activity Suspected";
+    overallHealth = "Critical Risk";
+  } else if (riskScore >= RISK_LEVEL_ELEVATED) {
+    threatLevel = "Elevated Risk";
+    aiPredictionSafe = false;
+    aiPredictionText = "Suspicious Anomalies Detected";
+    overallHealth = "Warning";
+  }
+
+  return {
+    overall_health: overallHealth,
+    risk_score: riskScore,
+    threat_level: threatLevel,
+    ai_prediction_safe: aiPredictionSafe,
+    ai_prediction_text: aiPredictionText,
+    active_alerts: activeAlerts,
+    suspicious_processes: suspiciousProcesses,
+    security_status: {
+      camera_active: Boolean(sims.camera),
+      camera_apps: cameraApps,
+      mic_active: Boolean(sims.mic),
+      mic_apps: micApps,
+      screen_recording: Boolean(sims.remote),
+      remote_access: Boolean(sims.remote),
+      remote_reasons: remoteReasons
+    }
+  };
+}
+
+function defaultEvents() {
+  const now = Date.now();
+  const mk = (minsAgo, event_type, severity, process_name, pid, description, details) => ({
+    id: 100 - minsAgo,
+    timestamp: formatDateTime(new Date(now - minsAgo * 60000)),
+    event_type,
+    severity,
+    process_name,
+    pid,
+    description,
+    details
+  });
+  return [
+    mk(2, "Security Scan", "Info", "python.exe", 3420, "AI RAT Detection engine activated and watching", "Full shield operational"),
+    mk(5, "Network Integrity", "Info", "system", 4, "Network interface baseline established", "Local network traffic normal"),
+    mk(8, "Heuristic Analysis", "Info", "svchost.exe", 812, "Process behavioral baseline established", "Normal background activity"),
+    mk(11, "Port Scan", "Info", "system", 4, "Security port baseline scan initialized", "Scanned TCP/UDP open ports"),
+    mk(14, "Startup Audit", "Medium", "explorer.exe", 1024, "Startup program registry baseline evaluated", "Verified signed registry entry")
+  ];
+}
+
+function parseSimParams(query = {}) {
+  const truthy = (v) => v === "1" || v === "true" || v === true;
+  return {
+    rat: truthy(query.rat),
+    camera: truthy(query.camera),
+    mic: truthy(query.mic),
+    remote: truthy(query.remote)
+  };
+}
+
+function csvCell(val) {
+  const s = String(val ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function buildProcessesCsv(processes) {
+  const header = ["PID", "Name", "CPU (%)", "Memory (%)", "Risk Level", "Executable Path", "Status", "User"];
+  const rows = processes.map((p) => [
+    p.pid, p.name, p.cpu_percent, p.memory_percent, p.risk_level || "Low", p.exe, p.status, p.user
+  ].map(csvCell).join(","));
+  return [header.join(","), ...rows].join("\n");
+}
+
+function buildConnectionsCsv(connections) {
+  const header = ["PID", "Process", "Protocol", "Local Address", "Remote Address", "Status", "Suspicious", "Threat"];
+  const rows = connections.map((c) => [
+    c.pid, c.process_name, c.protocol, c.local_address, c.remote_address, c.status, c.is_suspicious, c.threat_label
+  ].map(csvCell).join(","));
+  return [header.join(","), ...rows].join("\n");
+}
+
+function escapePdfText(str) {
+  return String(str ?? "")
+    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)");
+}
+
+/**
+ * Generates a valid single-page PDF 1.4 forensic audit report with zero external libraries.
+ */
+function buildPdfReport(snapshot, events = []) {
+  const { metrics, behavior, suspicious_ports, hostname, logged_user } = snapshot;
+  const cmds = [];
+  const line = (text, x, y, size = 9, bold = false, rgb = "0.15 0.19 0.27") => {
+    const font = bold ? "/F2" : "/F1";
+    cmds.push(`BT ${font} ${size} Tf ${rgb} rg 1 0 0 1 ${x} ${y} Tm (${escapePdfText(text)}) Tj ET`);
+  };
+  const rect = (x, y, w, h, rgb) => {
+    cmds.push(`${rgb} rg ${x} ${y} ${w} ${h} re f`);
+  };
+
+  // Header banner
+  rect(0, 720, 612, 72, "0.06 0.09 0.16");
+  line("CYBER SECURITY AUDIT & SYSTEM REPORT", 36, 760, 17, true, "1 1 1");
+  line(`AI RAT Detection Engine  |  Generated: ${metrics.timestamp}  |  Host: ${hostname}`, 36, 738, 9, false, "0.65 0.72 0.85");
+  rect(36, 712, 540, 2.5, "0.39 0.40 0.95");
+
+  // Overview box
+  rect(36, 636, 540, 64, "0.96 0.97 0.99");
+  const riskColor = behavior.risk_score >= 70 ? "0.86 0.15 0.15" : behavior.risk_score >= 40 ? "0.85 0.47 0.02" : "0.06 0.62 0.42";
+  line(`Overall Health: ${behavior.overall_health}`, 48, 680, 10, true);
+  line(`Risk Score: ${behavior.risk_score}% (${behavior.threat_level})`, 320, 680, 10, true, riskColor);
+  line(`AI Prediction: ${behavior.ai_prediction_text}`, 48, 662, 9.5);
+  line(`Active Processes: ${metrics.total_processes}`, 320, 662, 9.5);
+  line(`User / Session: ${logged_user.username} (${logged_user.terminal})`, 48, 644, 9.5);
+  line(`Deployment Mode: Cloud Demo (Vercel Serverless)`, 320, 644, 9.5);
+
+  // Section 1: Hardware Telemetry
+  line("1. Hardware Resource Telemetry", 36, 608, 12, true, "0.06 0.09 0.16");
+  rect(36, 586, 540, 18, "0.12 0.16 0.25");
+  line("Metric", 46, 592, 8.5, true, "1 1 1");
+  line("Observed", 190, 592, 8.5, true, "1 1 1");
+  line("Capacity / Baseline", 310, 592, 8.5, true, "1 1 1");
+  line("Status", 495, 592, 8.5, true, "1 1 1");
+
+  const resRows = [
+    ["CPU Utilization", `${metrics.cpu_percent}%`, `${metrics.per_cpu.length} Logical Cores`, metrics.cpu_percent > 85 ? "High" : "Monitored"],
+    ["RAM Memory", `${metrics.ram_percent}%`, `${metrics.ram_used_gb} GB / ${metrics.ram_total_gb} GB`, metrics.ram_percent > 85 ? "High" : "Optimal"],
+    ["Primary Storage", `${metrics.disk_percent}%`, `${metrics.disk_used_gb} GB / ${metrics.disk_total_gb} GB`, "Healthy"],
+    ["Network Bandwidth", `${metrics.sent_speed_kbps} / ${metrics.recv_speed_kbps} KB/s`, `Up ${metrics.sent_mb} MB | Down ${metrics.recv_mb} MB`, "Active"]
+  ];
+  let y = 570;
+  resRows.forEach((row, idx) => {
+    if (idx % 2 === 1) rect(36, y - 4, 540, 17, "0.95 0.96 0.98");
+    line(row[0], 46, y, 8.5);
+    line(row[1], 190, y, 8.5);
+    line(row[2], 310, y, 8.5);
+    line(row[3], 495, y, 8.5, true);
+    y -= 17;
+  });
+
+  // Section 2: Suspicious Ports
+  y -= 18;
+  line("2. Port Security & Network Threat Inspection", 36, y, 12, true, "0.06 0.09 0.16");
+  y -= 20;
+  if (suspicious_ports.length > 0) {
+    rect(36, y - 4, 540, 18, "0.86 0.15 0.15");
+    line("Port", 46, y + 2, 8.5, true, "1 1 1");
+    line("Process", 95, y + 2, 8.5, true, "1 1 1");
+    line("PID", 215, y + 2, 8.5, true, "1 1 1");
+    line("Threat Signature", 260, y + 2, 8.5, true, "1 1 1");
+    line("Risk", 510, y + 2, 8.5, true, "1 1 1");
+    y -= 18;
+    for (const sp of suspicious_ports.slice(0, 6)) {
+      rect(36, y - 4, 540, 17, "1 0.95 0.95");
+      line(String(sp.port), 46, y, 8.5, true);
+      line(sp.process, 95, y, 8.5);
+      line(String(sp.pid), 215, y, 8.5);
+      line(sp.threat.slice(0, 44), 260, y, 8.5);
+      line(sp.risk_level, 510, y, 8.5, true, "0.86 0.15 0.15");
+      y -= 17;
+    }
+  } else {
+    rect(36, y - 6, 540, 22, "0.92 0.99 0.95");
+    line("No suspicious C2/RAT ports actively communicating. Network perimeter clean.", 46, y + 2, 9, true, "0.04 0.45 0.30");
+    y -= 22;
+  }
+
+  // Section 3: Privacy & Surveillance Status
+  y -= 18;
+  line("3. Privacy & Surveillance Sensors", 36, y, 12, true, "0.06 0.09 0.16");
+  y -= 18;
+  const sec = behavior.security_status;
+  line(`Camera: ${sec.camera_active ? "ACTIVE (" + sec.camera_apps.join(", ") + ")" : "Secure (Idle)"}`, 46, y, 9, sec.camera_active, sec.camera_active ? "0.04 0.55 0.35" : "0.20 0.25 0.33");
+  line(`Microphone: ${sec.mic_active ? "ACTIVE (" + sec.mic_apps.join(", ") + ")" : "Secure (Idle)"}`, 310, y, 9, sec.mic_active, sec.mic_active ? "0.80 0.45 0.02" : "0.20 0.25 0.33");
+  y -= 16;
+  line(`Screen Recording: ${sec.screen_recording ? "ACTIVE" : "No Activity"}`, 46, y, 9, sec.screen_recording);
+  line(`Remote Access: ${sec.remote_access ? "ALERT ACTIVE" : "No Activity"}`, 310, y, 9, sec.remote_access, sec.remote_access ? "0.86 0.15 0.15" : "0.20 0.25 0.33");
+
+  // Section 4: Event Audit Trail
+  y -= 24;
+  line("4. Recent Security Events Audit Trail", 36, y, 12, true, "0.06 0.09 0.16");
+  y -= 20;
+  rect(36, y - 4, 540, 18, "0.12 0.16 0.25");
+  line("Time", 46, y + 2, 8.5, true, "1 1 1");
+  line("Type", 104, y + 2, 8.5, true, "1 1 1");
+  line("Severity", 205, y + 2, 8.5, true, "1 1 1");
+  line("Process", 262, y + 2, 8.5, true, "1 1 1");
+  line("Description", 360, y + 2, 8.5, true, "1 1 1");
+  y -= 18;
+  for (const [idx, ev] of events.slice(0, 10).entries()) {
+    if (y < 52) break;
+    if (idx % 2 === 1) rect(36, y - 4, 540, 16, "0.95 0.96 0.98");
+    line(String(ev.timestamp || "").slice(-8), 46, y, 7.8);
+    line(String(ev.event_type || "").slice(0, 18), 104, y, 7.8);
+    line(String(ev.severity || ""), 205, y, 7.8, true);
+    line(String(ev.process_name || "-").slice(0, 18), 262, y, 7.8);
+    line(String(ev.description || "").slice(0, 42), 360, y, 7.8);
+    y -= 16;
+  }
+
+  // Footer
+  line("AI RAT Detection Dashboard  |  Automated Forensic Security Summary", 36, 26, 8, false, "0.45 0.50 0.58");
+  line("Page 1 of 1", 530, 26, 8, false, "0.45 0.50 0.58");
+
+  const stream = cmds.join("\n");
+  const objects = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >> endobj",
+    `4 0 obj << /Length ${Buffer.byteLength(stream, "ascii")} >> stream\n${stream}\nendstream endobj`,
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+    "6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj"
+  ];
+
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, "ascii"));
+    pdf += obj + "\n";
+  }
+  const xrefOffset = Buffer.byteLength(pdf, "ascii");
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += "0000000000 65535 f \n";
+  for (let i = 1; i < offsets.length; i++) {
+    pdf += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, "ascii");
+}
+
+module.exports = {
+  SUSPICIOUS_PORTS,
+  buildTelemetrySnapshot,
+  evaluateBehavior,
+  defaultEvents,
+  parseSimParams,
+  buildProcessesCsv,
+  buildConnectionsCsv,
+  buildPdfReport
+};
