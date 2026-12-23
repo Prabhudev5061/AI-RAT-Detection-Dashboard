@@ -13,9 +13,11 @@ data/*.db-shm
 reports/*.pdf
 reports/*.csv
 
-# IDE / OS noise
+# IDE / OS / Deploy noise
+.vercel/
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.log
+.vercel
