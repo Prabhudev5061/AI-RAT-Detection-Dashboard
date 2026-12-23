@@ -25,7 +25,10 @@ const SUSPICIOUS_PATH_KEYWORDS = [
   "\\appdata\\local\\temp",
   "\\windows\\temp",
   "\\users\\public",
-  "\\appdata\\roaming\\microsoft\\windows\\start menu\\programs\\startup"
+  "\\appdata\\roaming\\microsoft\\windows\\start menu\\programs\\startup",
+  "/data/local/tmp",
+  "/tmp/",
+  "/dev/shm/"
 ];
 
 const BENIGN_SYSTEM_PROCESSES = new Set([
@@ -346,7 +349,7 @@ function buildTelemetrySnapshot(sims = {}, options = {}) {
     { pid: primaryProc.pid, process_name: primaryProc.name, protocol: "TCP", local_address: "192.168.1.105:52410", remote_address: "142.250.195.14:443", remote_ip: "142.250.195.14", remote_port: 443, local_port: 52410, status: "ESTABLISHED" },
     { pid: primaryProc.pid, process_name: primaryProc.name, protocol: "UDP", local_address: "192.168.1.105:58102", remote_address: "172.217.163.46:443", remote_ip: "172.217.163.46", remote_port: 443, local_port: 58102, status: "ESTABLISHED" },
     { pid: secondProc.pid, process_name: secondProc.name, protocol: "TCP", local_address: "192.168.1.105:53118", remote_address: "13.107.246.40:443", remote_ip: "13.107.246.40", remote_port: 443, local_port: 53118, status: "ESTABLISHED" },
-    { pid: 3420, process_name: "python.exe", protocol: "TCP", local_address: "127.0.0.1:8501", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 8501, status: "LISTEN" },
+    { pid: 3420, process_name: profile.id === "windows" ? "python.exe" : secondProc.name, protocol: "TCP", local_address: "127.0.0.1:8501", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 8501, status: "LISTEN" },
     { pid: secondProc.pid, process_name: secondProc.name, protocol: "UDP", local_address: "192.168.1.105:60442", remote_address: "162.159.130.233:443", remote_ip: "162.159.130.233", remote_port: 443, local_port: 60442, status: "ESTABLISHED" },
     { pid: 812, process_name: primaryProc.name, protocol: "UDP", local_address: "192.168.1.105:5353", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 5353, status: "NONE" }
   ];
@@ -533,12 +536,13 @@ function evaluateBehavior({ metrics, processes, connections, suspiciousPorts, si
     }
   }
 
-  if ((metrics?.cpu_percent || 0) > 90) {
+  const cpuVal = Number(metrics?.cpu_percent || 0);
+  if (cpuVal > 90) {
     riskScore += 10;
     activeAlerts.push({
       severity: "Warning",
       type: "Resource Spike",
-      message: `Overall CPU usage critical at ${metrics.cpu_percent.toFixed(1)}%`
+      message: `Overall CPU usage critical at ${cpuVal.toFixed(1)}%`
     });
   }
 
@@ -613,7 +617,10 @@ function parseSimParams(query = {}) {
 }
 
 function csvCell(val) {
-  const s = String(val ?? "");
+  let s = String(val ?? "");
+  if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s))) {
+    s = "'" + s;
+  }
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -668,8 +675,11 @@ function buildPdfReport(snapshot, events = []) {
   line(`Risk Score: ${behavior.risk_score}% (${behavior.threat_level})`, 320, 680, 10, true, riskColor);
   line(`AI Prediction: ${behavior.ai_prediction_text}`, 48, 662, 9.5);
   line(`Active Processes: ${metrics.total_processes}`, 320, 662, 9.5);
-  line(`User / Session: ${logged_user.username} (${logged_user.terminal})`, 48, 644, 9.5);
-  line(`Deployment Mode: Cloud Demo (Vercel Serverless)`, 320, 644, 9.5);
+  const modeLabel = snapshot.mode === "live-agent"
+    ? "Live Remote Agent (psutil)"
+    : "Cloud Demo (Vercel Serverless)";
+  line(`User / Session: ${logged_user?.username || "unknown"} (${logged_user?.terminal || "-"})`, 48, 644, 9.5);
+  line(`Deployment Mode: ${modeLabel}`, 320, 644, 9.5);
 
   // Section 1: Hardware Telemetry
   line("1. Hardware Resource Telemetry", 36, 608, 12, true, "0.06 0.09 0.16");
@@ -679,8 +689,9 @@ function buildPdfReport(snapshot, events = []) {
   line("Capacity / Baseline", 310, 592, 8.5, true, "1 1 1");
   line("Status", 495, 592, 8.5, true, "1 1 1");
 
+  const coreLen = Array.isArray(metrics?.per_cpu) ? metrics.per_cpu.length : 0;
   const resRows = [
-    ["CPU Utilization", `${metrics.cpu_percent}%`, `${metrics.per_cpu.length} Logical Cores`, metrics.cpu_percent > 85 ? "High" : "Monitored"],
+    ["CPU Utilization", `${metrics.cpu_percent}%`, `${coreLen} Logical Cores`, metrics.cpu_percent > 85 ? "High" : "Monitored"],
     ["RAM Memory", `${metrics.ram_percent}%`, `${metrics.ram_used_gb} GB / ${metrics.ram_total_gb} GB`, metrics.ram_percent > 85 ? "High" : "Optimal"],
     ["Primary Storage", `${metrics.disk_percent}%`, `${metrics.disk_used_gb} GB / ${metrics.disk_total_gb} GB`, "Healthy"],
     ["Network Bandwidth", `${metrics.sent_speed_kbps} / ${metrics.recv_speed_kbps} KB/s`, `Up ${metrics.sent_mb} MB | Down ${metrics.recv_mb} MB`, "Active"]

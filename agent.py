@@ -27,7 +27,6 @@ except ImportError:
     sys.exit(1)
 
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
-import config
 from core import system_monitor, network_monitor
 
 
@@ -81,18 +80,21 @@ def main():
 
     # Prime psutil CPU deltas
     psutil.cpu_percent(interval=None)
-    while True:
-        try:
-            payload = build_payload(args.device)
-            data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(endpoint, data=data, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                print(f"[{payload['metrics']['time_label']}] HTTP {resp.status} | CPU {payload['metrics']['cpu_percent']}% | RAM {payload['metrics']['ram_percent']}% | Procs {payload['metrics']['total_processes']}")
-        except urllib.error.HTTPError as e:
-            print(f"[ERROR] HTTP {e.code}: {e.read().decode('utf-8', errors='replace')}")
-        except Exception as e:
-            print(f"[ERROR] {e}")
-        time.sleep(max(1.0, args.interval))
+    try:
+        while True:
+            try:
+                payload = build_payload(args.device)
+                data = json.dumps(payload).encode("utf-8")
+                req = urllib.request.Request(endpoint, data=data, headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    print(f"[{payload['metrics']['time_label']}] HTTP {resp.status} | CPU {payload['metrics']['cpu_percent']}% | RAM {payload['metrics']['ram_percent']}% | Procs {payload['metrics']['total_processes']}")
+            except urllib.error.HTTPError as e:
+                print(f"[ERROR] HTTP {e.code}: {e.read().decode('utf-8', errors='replace')}")
+            except Exception as e:
+                print(f"[ERROR] {e}")
+            time.sleep(max(1.0, args.interval))
+    except KeyboardInterrupt:
+        print("\nAgent stopped.")
 
 
 if __name__ == "__main__":

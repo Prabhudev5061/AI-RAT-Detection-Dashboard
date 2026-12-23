@@ -57,7 +57,26 @@ module.exports = (req, res) => {
       return res.status(400).send(JSON.stringify({ error: "Missing device_id or metrics payload" }));
     }
 
-    const metrics = body.metrics;
+    const rawM = body.metrics;
+    const toNum = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+    const metrics = {
+      cpu_percent: toNum(rawM.cpu_percent),
+      ram_percent: toNum(rawM.ram_percent),
+      ram_used_gb: toNum(rawM.ram_used_gb),
+      ram_total_gb: toNum(rawM.ram_total_gb),
+      disk_percent: toNum(rawM.disk_percent),
+      disk_used_gb: toNum(rawM.disk_used_gb),
+      disk_total_gb: toNum(rawM.disk_total_gb),
+      total_processes: Math.max(0, Math.round(toNum(rawM.total_processes))),
+      per_cpu: Array.isArray(rawM.per_cpu) ? rawM.per_cpu.slice(0, 128).map((v) => toNum(v)) : [],
+      boot_time: String(rawM.boot_time || "-"),
+      sent_speed_kbps: toNum(rawM.sent_speed_kbps),
+      recv_speed_kbps: toNum(rawM.recv_speed_kbps),
+      sent_mb: toNum(rawM.sent_mb),
+      recv_mb: toNum(rawM.recv_mb),
+      timestamp: String(rawM.timestamp || new Date().toISOString().replace("T", " ").slice(0, 19)),
+      time_label: String(rawM.time_label || new Date().toTimeString().slice(0, 8))
+    };
     const processes = Array.isArray(body.processes) ? body.processes.slice(0, 60) : [];
     const connections = Array.isArray(body.connections) ? body.connections.slice(0, 80) : [];
     const suspiciousPorts = Array.isArray(body.suspicious_ports) ? body.suspicious_ports.slice(0, 30) : [];

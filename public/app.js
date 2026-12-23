@@ -16,6 +16,7 @@
     activeAgentId: "",
     availableAgents: [],
     battery: { supported: false, level: null, charging: null },
+    requestSeq: 0,
     killedPids: new Set(),
     events: [],
     eventsSeeded: false,
@@ -35,6 +36,11 @@
     if (s === "medium" || s === "warning") return "badge-medium";
     if (s === "safe" || s === "optimal") return "badge-safe";
     return "badge-info";
+  };
+
+  const fmtNum = (v, d = 1) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(d) : (0).toFixed(d);
   };
 
   const pad = (n) => String(n).padStart(2, "0");
@@ -311,13 +317,13 @@
     }
 
     // KPI Cards
-    document.getElementById("kpiCpu").textContent = `${metrics.cpu_percent.toFixed(1)}%`;
-    document.getElementById("kpiCpuSub").textContent = `${metrics.per_cpu.length} Cores Monitored`;
-    document.getElementById("kpiRam").textContent = `${metrics.ram_percent.toFixed(1)}%`;
+    document.getElementById("kpiCpu").textContent = `${fmtNum(metrics.cpu_percent, 1)}%`;
+    document.getElementById("kpiCpuSub").textContent = `${(metrics.per_cpu || []).length} Cores Monitored`;
+    document.getElementById("kpiRam").textContent = `${fmtNum(metrics.ram_percent, 1)}%`;
     document.getElementById("kpiRamSub").textContent = `${metrics.ram_used_gb} GB / ${metrics.ram_total_gb} GB`;
-    document.getElementById("kpiDisk").textContent = `${metrics.disk_percent.toFixed(1)}%`;
+    document.getElementById("kpiDisk").textContent = `${fmtNum(metrics.disk_percent, 1)}%`;
     document.getElementById("kpiDiskSub").textContent = `${metrics.disk_used_gb} GB / ${metrics.disk_total_gb} GB`;
-    document.getElementById("kpiProcs").textContent = metrics.total_processes - state.killedPids.size;
+    document.getElementById("kpiProcs").textContent = Math.max(0, Number(metrics.total_processes || 0) - state.killedPids.size);
 
     // Charts
     if (state.charts.cpu) {
@@ -371,8 +377,8 @@
       <tr>
         <td>${esc(p.name)}</td>
         <td>${esc(p.pid)}</td>
-        <td>${p.cpu_percent.toFixed(1)}</td>
-        <td>${p.memory_percent.toFixed(1)}</td>
+        <td>${fmtNum(p.cpu_percent, 1)}</td>
+        <td>${fmtNum(p.memory_percent, 1)}</td>
       </tr>`).join("") || `<tr><td colspan="4" class="muted">No matching processes</td></tr>`;
 
     const dashConns = q
@@ -479,8 +485,8 @@
       <tr>
         <td>${esc(p.pid)}</td>
         <td><strong>${esc(p.name)}</strong></td>
-        <td>${p.cpu_percent.toFixed(1)}</td>
-        <td>${p.memory_percent.toFixed(2)}</td>
+        <td>${fmtNum(p.cpu_percent, 1)}</td>
+        <td>${fmtNum(p.memory_percent, 2)}</td>
         <td><span class="badge ${badgeClass(p.risk_level)}">${esc(p.risk_level || "Low")}</span></td>
         <td>${esc(p.user)}</td>
         <td title="${esc(p.exe)}">${esc(p.exe)}</td>
@@ -584,10 +590,18 @@
   }
 
   async function fetchTelemetry() {
+    const seq = ++state.requestSeq;
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
     try {
-      const res = await fetch(`/api/telemetry${simQueryString(true)}`, { cache: "no-store" });
+      const res = await fetch(`/api/telemetry${simQueryString(true)}`, {
+        cache: "no-store",
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const snap = await res.json();
+      // Ignore stale responses if a newer device switch/simulation fetch started
+      if (seq !== state.requestSeq) return;
       if (!state.eventsSeeded && Array.isArray(snap.baseline_events)) {
         state.events = snap.baseline_events;
         state.eventsSeeded = true;
@@ -599,7 +613,11 @@
       pushHistory(snap.metrics);
       render();
     } catch (err) {
-      console.error("Telemetry fetch failed:", err);
+      if (err?.name !== "AbortError") {
+        console.error("Telemetry fetch failed:", err);
+      }
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
   }
 
@@ -607,7 +625,9 @@
     if (state.timerId) clearInterval(state.timerId);
     state.timerId = null;
     if (state.autoRefresh) {
-      state.timerId = setInterval(fetchTelemetry, state.refreshSeconds * 1000);
+      state.timerId = setInterval(() => {
+        if (!document.hidden) fetchTelemetry();
+      }, state.refreshSeconds * 1000);
     }
   }
 

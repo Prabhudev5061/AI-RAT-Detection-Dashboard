@@ -48,12 +48,15 @@ SUSPICIOUS_PORTS = {
     9999: {"threat": "Urgent Backdoor / Test Port", "risk": "Medium"},
 }
 
-# Suspicious Windows Execution Paths commonly used by droppers and RATs
+# Suspicious Execution Paths commonly used by droppers and RATs
 SUSPICIOUS_PATH_KEYWORDS = [
     r"\appdata\local\temp",
     r"\windows\temp",
     r"\users\public",
     r"\appdata\roaming\microsoft\windows\start menu\programs\startup",
+    "/data/local/tmp",
+    "/tmp/",
+    "/dev/shm/",
 ]
 
 # Legitimate system processes to avoid false positives

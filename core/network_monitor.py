@@ -31,8 +31,8 @@ def get_network_io_stats() -> Dict[str, Any]:
     if _prev_net_io is not None and _prev_net_time is not None:
         delta_t = now - _prev_net_time
         if delta_t > 0:
-            sent_speed = (bytes_sent - _prev_net_io.bytes_sent) / delta_t
-            recv_speed = (bytes_recv - _prev_net_io.bytes_recv) / delta_t
+            sent_speed = max(0, bytes_sent - _prev_net_io.bytes_sent) / delta_t
+            recv_speed = max(0, bytes_recv - _prev_net_io.bytes_recv) / delta_t
 
     _prev_net_io = current_io
     _prev_net_time = now
