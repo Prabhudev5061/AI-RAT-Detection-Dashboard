@@ -283,6 +283,11 @@
       state.charts.risk.data.datasets[0].backgroundColor = [gColor, "rgba(255,255,255,0.08)"];
       state.charts.risk.update();
 
+      const coresCanvas = document.getElementById("chartCores");
+      const coresBox = coresCanvas?.parentElement;
+      if (coresBox) {
+        coresBox.style.height = `${Math.max(260, metrics.per_cpu.length * 28)}px`;
+      }
       state.charts.cores.data.labels = metrics.per_cpu.map((_, i) => `Core ${i + 1}`);
       state.charts.cores.data.datasets[0].data = metrics.per_cpu;
       state.charts.cores.data.datasets[0].backgroundColor = metrics.per_cpu.map((v) =>
@@ -499,11 +504,16 @@
     }
   }
 
+  function setSidebarOpen(open) {
+    document.getElementById("sidebar").classList.toggle("open", open);
+    document.getElementById("sidebarBackdrop").classList.toggle("open", open);
+  }
+
   function switchPage(page) {
     state.page = page;
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === `page-${page}`));
-    document.getElementById("sidebar").classList.remove("open");
+    setSidebarOpen(false);
     render();
   }
 
@@ -515,7 +525,12 @@
       b.addEventListener("click", () => switchPage(b.dataset.jump))
     );
     document.getElementById("mobileMenuBtn").addEventListener("click", () => {
-      document.getElementById("sidebar").classList.toggle("open");
+      const isOpen = document.getElementById("sidebar").classList.contains("open");
+      setSidebarOpen(!isOpen);
+    });
+    document.getElementById("sidebarBackdrop").addEventListener("click", () => setSidebarOpen(false));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setSidebarOpen(false);
     });
 
     // Tabs
@@ -625,6 +640,8 @@
       r.addEventListener("change", (e) => {
         state.theme = e.target.value;
         document.body.className = state.theme === "crimson" ? "theme-crimson" : "theme-neon";
+        const meta = document.getElementById("metaThemeColor");
+        if (meta) meta.setAttribute("content", state.theme === "crimson" ? "#0a0608" : "#090a16");
       });
     });
 

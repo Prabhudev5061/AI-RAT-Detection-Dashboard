@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090a16" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>AI RAT Detection — Cyber Security Monitoring</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,6 +15,7 @@
   <script src="/app.js" defer></script>
 </head>
 <body class="theme-neon">
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
   <div class="app-shell">
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
@@ -67,7 +71,7 @@
           />
         </div>
 
-        <div class="topbar-badge">
+        <div class="topbar-badge topbar-date">
           <span class="topbar-icon">📅</span>
           <div>
             <div class="mono strong" id="clockDate">-- --- ----</div>
