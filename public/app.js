@@ -39,10 +39,15 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
 
-  function simQueryString() {
+  const detectedCores = Math.max(1, Math.min(128, Number(navigator.hardwareConcurrency) || 12));
+
+  function simQueryString(includeCores = false) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(state.sims)) {
       if (v) p.set(k, "1");
+    }
+    if (includeCores) {
+      p.set("cores", String(detectedCores));
     }
     const str = p.toString();
     return str ? `?${str}` : "";
@@ -471,7 +476,7 @@
 
   async function fetchTelemetry() {
     try {
-      const res = await fetch(`/api/telemetry${simQueryString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/telemetry${simQueryString(true)}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const snap = await res.json();
       if (!state.eventsSeeded && Array.isArray(snap.baseline_events)) {
@@ -607,7 +612,7 @@
 
     // Reports
     const triggerDownload = (format) => {
-      const qs = simQueryString();
+      const qs = simQueryString(format === "pdf");
       const url = `/api/report?format=${encodeURIComponent(format)}${qs ? "&" + qs.slice(1) : ""}`;
       window.location.href = url;
     };

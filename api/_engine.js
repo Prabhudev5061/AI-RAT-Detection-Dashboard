@@ -98,9 +98,16 @@ function analyzeProcessRisk(proc) {
   return { score, reasons, level };
 }
 
-function buildTelemetrySnapshot(sims = {}) {
+function parseCoreCount(value, fallback = 12) {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(128, n);
+}
+
+function buildTelemetrySnapshot(sims = {}, options = {}) {
   const now = new Date();
-  const perCpu = Array.from({ length: 8 }, () => round1(randBetween(6, 38) + (sims.rat ? randBetween(12, 26) : 0)));
+  const coreCount = parseCoreCount(options.cores, 12);
+  const perCpu = Array.from({ length: coreCount }, () => round1(randBetween(6, 38) + (sims.rat ? randBetween(12, 26) : 0)));
   const cpuPercent = round1(Math.min(99, perCpu.reduce((a, b) => a + b, 0) / perCpu.length));
   const ramTotal = 16.0;
   const ramPercent = round1(randBetween(38, 52) + (sims.rat ? 8 : 0));

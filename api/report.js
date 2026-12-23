@@ -12,7 +12,7 @@ module.exports = (req, res) => {
     const query = req.query || {};
     const format = String(query.format || "pdf").toLowerCase();
     const sims = parseSimParams(query);
-    const snapshot = buildTelemetrySnapshot(sims);
+    const snapshot = buildTelemetrySnapshot(sims, { cores: query.cores });
     const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
 
     if (format === "processes") {

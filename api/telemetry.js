@@ -2,8 +2,9 @@ const { buildTelemetrySnapshot, parseSimParams, defaultEvents } = require("./_en
 
 module.exports = (req, res) => {
   try {
-    const sims = parseSimParams(req.query || {});
-    const snapshot = buildTelemetrySnapshot(sims);
+    const query = req.query || {};
+    const sims = parseSimParams(query);
+    const snapshot = buildTelemetrySnapshot(sims, { cores: query.cores });
     snapshot.baseline_events = defaultEvents();
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.status(200).send(JSON.stringify(snapshot));
