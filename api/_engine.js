@@ -98,71 +98,263 @@ function analyzeProcessRisk(proc) {
   return { score, reasons, level };
 }
 
-function parseCoreCount(value, fallback = 12) {
-  const n = parseInt(value, 10);
-  if (!Number.isFinite(n) || n < 1) return fallback;
-  return Math.min(128, n);
+function parsePositiveNumber(value, fallback, minVal, maxVal) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < minVal) return fallback;
+  return Math.min(maxVal, n);
+}
+
+function getDeviceProfile(deviceKey = "windows", options = {}) {
+  const key = String(deviceKey || "windows").toLowerCase();
+  const osHint = String(options.os || "").toLowerCase();
+  let resolved = key;
+  if (key === "auto") {
+    if (osHint.includes("android")) resolved = "android";
+    else if (osHint.includes("ios") || osHint.includes("iphone") || osHint.includes("ipad")) resolved = "ios";
+    else if (osHint.includes("mac")) resolved = "macos";
+    else if (osHint.includes("linux")) resolved = "linux";
+    else resolved = "windows";
+  }
+
+  const profiles = {
+    windows: {
+      id: "windows",
+      label: "Windows Laptop",
+      hostname: "WIN-SOC-LAPTOP",
+      os_label: "Windows 11 Pro (x64)",
+      user: "SOC-Analyst",
+      terminal: "Console",
+      defaultCores: 12,
+      defaultRam: 16,
+      defaultDisk: 512,
+      diskRange: [54.1, 54.6],
+      procRange: [198, 226],
+      ratProc: { pid: 3392, name: "svchost_updater.exe", exe: "C:\\Users\\Analyst\\AppData\\Local\\Temp\\svchost_updater.exe" },
+      processes: [
+        { pid: 4812, name: "chrome.exe", cpu: [3.2, 9.8], mem: [5.4, 7.1], exe: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", threads: 42 },
+        { pid: 2140, name: "Code.exe", cpu: [1.8, 6.2], mem: [4.1, 5.5], exe: "C:\\Users\\Analyst\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", threads: 28 },
+        { pid: 1024, name: "explorer.exe", cpu: [0.6, 2.4], mem: [1.9, 2.6], exe: "C:\\Windows\\explorer.exe", threads: 36 },
+        { pid: 812, name: "svchost.exe", cpu: [0.4, 1.9], mem: [1.1, 1.8], exe: "C:\\Windows\\System32\\svchost.exe", threads: 24 },
+        { pid: 3420, name: "python.exe", cpu: [1.2, 4.5], mem: [1.4, 2.2], exe: "C:\\Python313\\python.exe", threads: 14 },
+        { pid: 6190, name: "MsMpEng.exe", cpu: [0.9, 3.8], mem: [2.3, 3.1], exe: "C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe", threads: 31 },
+        { pid: 1584, name: "dwm.exe", cpu: [0.7, 2.6], mem: [0.9, 1.4], exe: "C:\\Windows\\System32\\dwm.exe", threads: 18 },
+        { pid: 4096, name: "Discord.exe", cpu: [0.3, 1.6], mem: [1.6, 2.4], exe: "C:\\Users\\Analyst\\AppData\\Local\\Discord\\Discord.exe", threads: 21 },
+        { pid: 720, name: "lsass.exe", cpu: [0.1, 0.5], mem: [0.3, 0.6], exe: "C:\\Windows\\System32\\lsass.exe", threads: 12 },
+        { pid: 552, name: "services.exe", cpu: [0.1, 0.4], mem: [0.2, 0.4], exe: "C:\\Windows\\System32\\services.exe", threads: 10 }
+      ],
+      parentChild: [
+        { parent_name: "wininit.exe", child_name: "services.exe", ppid: 492, pid: 552 },
+        { parent_name: "services.exe", child_name: "svchost.exe", ppid: 552, pid: 812 },
+        { parent_name: "services.exe", child_name: "MsMpEng.exe", ppid: 552, pid: 6190 },
+        { parent_name: "userinit.exe", child_name: "explorer.exe", ppid: 940, pid: 1024 },
+        { parent_name: "explorer.exe", child_name: "chrome.exe", ppid: 1024, pid: 4812 },
+        { parent_name: "explorer.exe", child_name: "Code.exe", ppid: 1024, pid: 2140 }
+      ],
+      startup: [
+        { name: "SecurityHealthSystray", path: "%windir%\\system32\\SecurityHealthSystray.exe", source: "HKLM\\Run" },
+        { name: "OneDrive", path: "C:\\Users\\Analyst\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe /background", source: "HKCU\\Run" },
+        { name: "Discord", path: "C:\\Users\\Analyst\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", source: "HKCU\\Run" }
+      ],
+      ratStartup: { name: "SystemHostUpdater (Flagged)", path: "C:\\Users\\Analyst\\AppData\\Local\\Temp\\svchost_updater.exe --silent", source: "HKCU\\Run" }
+    },
+    android: {
+      id: "android",
+      label: "Android Phone",
+      hostname: "ANDROID-MOBILE-01",
+      os_label: "Android 15 (ARM64)",
+      user: "u0_a241",
+      terminal: "Mobile Browser",
+      defaultCores: 8,
+      defaultRam: 8,
+      defaultDisk: 128,
+      diskRange: [61.2, 61.5],
+      procRange: [132, 158],
+      ratProc: { pid: 9412, name: "com.android.updater.apk", exe: "/data/local/tmp/updater.sh" },
+      processes: [
+        { pid: 1201, name: "system_server", cpu: [2.4, 7.2], mem: [6.8, 8.4], exe: "/system/framework/services.jar", threads: 64 },
+        { pid: 1580, name: "com.android.systemui", cpu: [1.5, 5.1], mem: [4.2, 5.5], exe: "/system_ext/priv-app/SystemUI", threads: 32 },
+        { pid: 4412, name: "com.android.chrome", cpu: [3.1, 11.2], mem: [7.1, 9.8], exe: "/data/app/com.android.chrome", threads: 46 },
+        { pid: 3890, name: "com.whatsapp", cpu: [0.8, 3.4], mem: [3.2, 4.4], exe: "/data/app/com.whatsapp", threads: 28 },
+        { pid: 710, name: "surfaceflinger", cpu: [1.2, 4.0], mem: [1.8, 2.3], exe: "/system/bin/surfaceflinger", threads: 16 },
+        { pid: 912, name: "netd", cpu: [0.4, 1.5], mem: [0.6, 1.0], exe: "/system/bin/netd", threads: 12 },
+        { pid: 2208, name: "com.google.android.gms", cpu: [0.9, 3.1], mem: [4.6, 5.9], exe: "/product/priv-app/GmsCore", threads: 38 },
+        { pid: 1122, name: "mediaserver", cpu: [0.2, 1.4], mem: [1.1, 1.6], exe: "/system/bin/mediaserver", threads: 14 }
+      ],
+      parentChild: [
+        { parent_name: "init", child_name: "zygote64", ppid: 1, pid: 620 },
+        { parent_name: "zygote64", child_name: "system_server", ppid: 620, pid: 1201 },
+        { parent_name: "zygote64", child_name: "com.android.systemui", ppid: 620, pid: 1580 },
+        { parent_name: "zygote64", child_name: "com.android.chrome", ppid: 620, pid: 4412 },
+        { parent_name: "zygote64", child_name: "com.whatsapp", ppid: 620, pid: 3890 }
+      ],
+      startup: [
+        { name: "GmsCore Boot Receiver", path: "com.google.android.gms/.BootReceiver", source: "BOOT_COMPLETED" },
+        { name: "WhatsApp Background Sync", path: "com.whatsapp/.AlarmService", source: "JobScheduler" },
+        { name: "System UI Service", path: "com.android.systemui/.SystemUIService", source: "System Persistent" }
+      ],
+      ratStartup: { name: "UpdaterService (Flagged)", path: "/data/local/tmp/updater.sh", source: "BOOT_COMPLETED" }
+    },
+    ios: {
+      id: "ios",
+      label: "iPhone / iPad",
+      hostname: "IPHONE-IOS-01",
+      os_label: "iOS 18 (ARM64)",
+      user: "mobile",
+      terminal: "Mobile Safari",
+      defaultCores: 6,
+      defaultRam: 8,
+      defaultDisk: 256,
+      diskRange: [48.3, 48.6],
+      procRange: [110, 128],
+      ratProc: { pid: 8122, name: "profile_helper.scr", exe: "\\Users\\Public\\profile_helper.scr" },
+      processes: [
+        { pid: 1, name: "launchd", cpu: [0.5, 1.8], mem: [0.9, 1.4], exe: "/sbin/launchd", threads: 18 },
+        { pid: 64, name: "SpringBoard", cpu: [2.1, 6.4], mem: [4.8, 6.2], exe: "/System/Library/CoreServices/SpringBoard", threads: 34 },
+        { pid: 512, name: "MobileSafari", cpu: [3.2, 9.5], mem: [6.4, 8.9], exe: "/Applications/MobileSafari.app", threads: 38 },
+        { pid: 218, name: "backboardd", cpu: [1.1, 3.8], mem: [2.1, 2.9], exe: "/usr/libexec/backboardd", threads: 16 },
+        { pid: 404, name: "WhatsApp", cpu: [0.7, 2.8], mem: [3.4, 4.5], exe: "/var/containers/Bundle/WhatsApp", threads: 22 },
+        { pid: 182, name: "mDNSResponder", cpu: [0.2, 0.9], mem: [0.4, 0.8], exe: "/usr/sbin/mDNSResponder", threads: 8 }
+      ],
+      parentChild: [
+        { parent_name: "launchd", child_name: "SpringBoard", ppid: 1, pid: 64 },
+        { parent_name: "launchd", child_name: "backboardd", ppid: 1, pid: 218 },
+        { parent_name: "SpringBoard", child_name: "MobileSafari", ppid: 64, pid: 512 },
+        { parent_name: "SpringBoard", child_name: "WhatsApp", ppid: 64, pid: 404 }
+      ],
+      startup: [
+        { name: "SpringBoard", path: "/System/Library/CoreServices/SpringBoard", source: "launchd" },
+        { name: "mDNSResponder", path: "/usr/sbin/mDNSResponder", source: "System Daemon" }
+      ],
+      ratStartup: { name: "Suspicious Config Profile", path: "MDM/Unverified Profile", source: "Configuration Profile" }
+    },
+    linux: {
+      id: "linux",
+      label: "Linux Workstation",
+      hostname: "LINUX-SOC-BOX",
+      os_label: "Ubuntu 24.04 LTS (x86_64)",
+      user: "analyst",
+      terminal: "tty1 / Web",
+      defaultCores: 12,
+      defaultRam: 16,
+      defaultDisk: 512,
+      diskRange: [41.2, 41.7],
+      procRange: [240, 290],
+      ratProc: { pid: 19402, name: "sys_update.vbs", exe: "/tmp/.hidden/sys_update.vbs" },
+      processes: [
+        { pid: 1, name: "systemd", cpu: [0.2, 0.9], mem: [0.3, 0.6], exe: "/lib/systemd/systemd", threads: 4 },
+        { pid: 2112, name: "gnome-shell", cpu: [2.2, 6.8], mem: [3.8, 5.2], exe: "/usr/bin/gnome-shell", threads: 28 },
+        { pid: 4920, name: "chrome", cpu: [3.5, 11.4], mem: [6.4, 8.7], exe: "/opt/google/chrome/chrome", threads: 48 },
+        { pid: 3418, name: "python3", cpu: [1.1, 4.2], mem: [1.6, 2.4], exe: "/usr/bin/python3.13", threads: 12 },
+        { pid: 1844, name: "NetworkManager", cpu: [0.2, 1.0], mem: [0.4, 0.8], exe: "/usr/sbin/NetworkManager", threads: 6 },
+        { pid: 980, name: "sshd", cpu: [0.0, 0.4], mem: [0.2, 0.4], exe: "/usr/sbin/sshd", threads: 2 },
+        { pid: 3120, name: "code", cpu: [1.6, 5.4], mem: [4.2, 5.8], exe: "/usr/share/code/code", threads: 30 }
+      ],
+      parentChild: [
+        { parent_name: "systemd", child_name: "NetworkManager", ppid: 1, pid: 1844 },
+        { parent_name: "systemd", child_name: "sshd", ppid: 1, pid: 980 },
+        { parent_name: "systemd", child_name: "gnome-shell", ppid: 1, pid: 2112 },
+        { parent_name: "gnome-shell", child_name: "chrome", ppid: 2112, pid: 4920 },
+        { parent_name: "gnome-shell", child_name: "code", ppid: 2112, pid: 3120 }
+      ],
+      startup: [
+        { name: "NetworkManager.service", path: "/usr/sbin/NetworkManager", source: "systemd" },
+        { name: "ssh.service", path: "/usr/sbin/sshd -D", source: "systemd" },
+        { name: "cron.service", path: "/usr/sbin/cron -f", source: "systemd" }
+      ],
+      ratStartup: { name: "sys_update (Flagged)", path: "/etc/cron.d/sys_update", source: "cron" }
+    },
+    macos: {
+      id: "macos",
+      label: "macOS MacBook",
+      hostname: "MACBOOK-PRO-M3",
+      os_label: "macOS Sequoia (ARM64)",
+      user: "analyst",
+      terminal: "zsh / Web",
+      defaultCores: 10,
+      defaultRam: 16,
+      defaultDisk: 512,
+      diskRange: [44.8, 45.2],
+      procRange: [215, 248],
+      ratProc: { pid: 14210, name: "launch_agent.scr", exe: "/tmp/launch_agent.scr" },
+      processes: [
+        { pid: 1, name: "launchd", cpu: [0.3, 1.1], mem: [0.4, 0.7], exe: "/sbin/launchd", threads: 16 },
+        { pid: 310, name: "WindowServer", cpu: [2.4, 7.6], mem: [3.2, 4.4], exe: "/System/Library/PrivateFrameworks/SkyLight", threads: 22 },
+        { pid: 812, name: "Safari", cpu: [2.8, 8.9], mem: [5.6, 7.4], exe: "/Applications/Safari.app", threads: 36 },
+        { pid: 1420, name: "Finder", cpu: [0.4, 1.6], mem: [1.2, 1.9], exe: "/System/Library/CoreServices/Finder.app", threads: 14 },
+        { pid: 2290, name: "Python", cpu: [0.8, 3.1], mem: [1.1, 1.8], exe: "/opt/homebrew/bin/python3", threads: 10 }
+      ],
+      parentChild: [
+        { parent_name: "launchd", child_name: "WindowServer", ppid: 1, pid: 310 },
+        { parent_name: "launchd", child_name: "Finder", ppid: 1, pid: 1420 },
+        { parent_name: "launchd", child_name: "Safari", ppid: 1, pid: 812 }
+      ],
+      startup: [
+        { name: "com.apple.Finder", path: "/System/Library/CoreServices/Finder.app", source: "LaunchAgent" },
+        { name: "com.apple.mDNSResponder", path: "/usr/sbin/mDNSResponder", source: "LaunchDaemon" }
+      ],
+      ratStartup: { name: "com.unknown.updater (Flagged)", path: "~/Library/LaunchAgents/com.unknown.updater.plist", source: "LaunchAgent" }
+    }
+  };
+
+  return profiles[resolved] || profiles.windows;
 }
 
 function buildTelemetrySnapshot(sims = {}, options = {}) {
   const now = new Date();
-  const coreCount = parseCoreCount(options.cores, 12);
+  const profile = getDeviceProfile(options.device || "windows", options);
+  const coreCount = Math.round(parsePositiveNumber(options.cores, profile.defaultCores, 1, 128));
   const perCpu = Array.from({ length: coreCount }, () => round1(randBetween(6, 38) + (sims.rat ? randBetween(12, 26) : 0)));
   const cpuPercent = round1(Math.min(99, perCpu.reduce((a, b) => a + b, 0) / perCpu.length));
-  const ramTotal = 16.0;
-  const ramPercent = round1(randBetween(38, 52) + (sims.rat ? 8 : 0));
+  const ramTotal = round1(parsePositiveNumber(options.ram, profile.defaultRam, 1, 256));
+  const ramPercent = round1(randBetween(38, 56) + (sims.rat ? 8 : 0));
   const ramUsed = round2((ramPercent / 100) * ramTotal);
-  const diskTotal = 512.0;
-  const diskPercent = round1(randBetween(54.2, 54.6));
+  const diskTotal = profile.defaultDisk;
+  const diskPercent = round1(randBetween(profile.diskRange[0], profile.diskRange[1]));
   const diskUsed = round1((diskPercent / 100) * diskTotal);
-  const totalProcesses = Math.floor(randBetween(198, 226)) + (sims.rat ? 2 : 0);
+  const totalProcesses = Math.floor(randBetween(profile.procRange[0], profile.procRange[1])) + (sims.rat ? 2 : 0);
 
   const sentSpeed = round2(randBetween(18, 95) + (sims.rat ? randBetween(140, 290) : 0));
   const recvSpeed = round2(randBetween(64, 240) + (sims.camera ? 180 : 0) + (sims.remote ? 260 : 0));
 
-  const processes = [
-    { pid: 4812, name: "chrome.exe", cpu_percent: round1(randBetween(3.2, 9.8)), memory_percent: round2(randBetween(5.4, 7.1)), exe: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", user: "SOC-Analyst", status: "running", threads: 42 },
-    { pid: 2140, name: "Code.exe", cpu_percent: round1(randBetween(1.8, 6.2)), memory_percent: round2(randBetween(4.1, 5.5)), exe: "C:\\Users\\Analyst\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", user: "SOC-Analyst", status: "running", threads: 28 },
-    { pid: 1024, name: "explorer.exe", cpu_percent: round1(randBetween(0.6, 2.4)), memory_percent: round2(randBetween(1.9, 2.6)), exe: "C:\\Windows\\explorer.exe", user: "SOC-Analyst", status: "running", threads: 36 },
-    { pid: 812, name: "svchost.exe", cpu_percent: round1(randBetween(0.4, 1.9)), memory_percent: round2(randBetween(1.1, 1.8)), exe: "C:\\Windows\\System32\\svchost.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 24 },
-    { pid: 3420, name: "python.exe", cpu_percent: round1(randBetween(1.2, 4.5)), memory_percent: round2(randBetween(1.4, 2.2)), exe: "C:\\Python313\\python.exe", user: "SOC-Analyst", status: "running", threads: 14 },
-    { pid: 6190, name: "MsMpEng.exe", cpu_percent: round1(randBetween(0.9, 3.8)), memory_percent: round2(randBetween(2.3, 3.1)), exe: "C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MsMpEng.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 31 },
-    { pid: 1584, name: "dwm.exe", cpu_percent: round1(randBetween(0.7, 2.6)), memory_percent: round2(randBetween(0.9, 1.4)), exe: "C:\\Windows\\System32\\dwm.exe", user: "Window Manager\\DWM-1", status: "running", threads: 18 },
-    { pid: 4096, name: "Discord.exe", cpu_percent: round1(randBetween(0.3, 1.6)), memory_percent: round2(randBetween(1.6, 2.4)), exe: "C:\\Users\\Analyst\\AppData\\Local\\Discord\\Discord.exe", user: "SOC-Analyst", status: "running", threads: 21 },
-    { pid: 720, name: "lsass.exe", cpu_percent: round1(randBetween(0.1, 0.5)), memory_percent: round2(randBetween(0.3, 0.6)), exe: "C:\\Windows\\System32\\lsass.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 12 },
-    { pid: 552, name: "services.exe", cpu_percent: round1(randBetween(0.1, 0.4)), memory_percent: round2(randBetween(0.2, 0.4)), exe: "C:\\Windows\\System32\\services.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 10 },
-    { pid: 3120, name: "SearchIndexer.exe", cpu_percent: round1(randBetween(0.2, 1.1)), memory_percent: round2(randBetween(0.6, 1.0)), exe: "C:\\Windows\\System32\\SearchIndexer.exe", user: "NT AUTHORITY\\SYSTEM", status: "running", threads: 16 },
-    { pid: 2988, name: "conhost.exe", cpu_percent: round1(randBetween(0.0, 0.3)), memory_percent: round2(randBetween(0.1, 0.3)), exe: "C:\\Windows\\System32\\conhost.exe", user: "SOC-Analyst", status: "running", threads: 4 }
-  ];
+  const processes = profile.processes.map((p) => ({
+    pid: p.pid,
+    name: p.name,
+    cpu_percent: round1(randBetween(p.cpu[0], p.cpu[1])),
+    memory_percent: round2(randBetween(p.mem[0], p.mem[1])),
+    exe: p.exe,
+    user: profile.user,
+    status: "running",
+    threads: p.threads
+  }));
 
   if (sims.rat) {
     processes.unshift({
-      pid: 3392,
-      name: "svchost_updater.exe",
+      pid: profile.ratProc.pid,
+      name: profile.ratProc.name,
       cpu_percent: round1(randBetween(52, 86)),
       memory_percent: round2(randBetween(2.8, 4.9)),
-      exe: "C:\\Users\\Analyst\\AppData\\Local\\Temp\\svchost_updater.exe",
-      user: "SOC-Analyst",
+      exe: profile.ratProc.exe,
+      user: profile.user,
       status: "running",
       threads: 9
     });
   }
 
+  const primaryProc = processes[sims.rat ? 1 : 0] || { pid: 1000, name: "browser" };
+  const secondProc = processes[sims.rat ? 2 : 1] || primaryProc;
   const connections = [
-    { pid: 4812, process_name: "chrome.exe", protocol: "TCP", local_address: "192.168.1.105:52410", remote_address: "142.250.195.14:443", remote_ip: "142.250.195.14", remote_port: 443, local_port: 52410, status: "ESTABLISHED" },
-    { pid: 4812, process_name: "chrome.exe", protocol: "UDP", local_address: "192.168.1.105:58102", remote_address: "172.217.163.46:443", remote_ip: "172.217.163.46", remote_port: 443, local_port: 58102, status: "ESTABLISHED" },
-    { pid: 2140, process_name: "Code.exe", protocol: "TCP", local_address: "192.168.1.105:53118", remote_address: "13.107.246.40:443", remote_ip: "13.107.246.40", remote_port: 443, local_port: 53118, status: "ESTABLISHED" },
+    { pid: primaryProc.pid, process_name: primaryProc.name, protocol: "TCP", local_address: "192.168.1.105:52410", remote_address: "142.250.195.14:443", remote_ip: "142.250.195.14", remote_port: 443, local_port: 52410, status: "ESTABLISHED" },
+    { pid: primaryProc.pid, process_name: primaryProc.name, protocol: "UDP", local_address: "192.168.1.105:58102", remote_address: "172.217.163.46:443", remote_ip: "172.217.163.46", remote_port: 443, local_port: 58102, status: "ESTABLISHED" },
+    { pid: secondProc.pid, process_name: secondProc.name, protocol: "TCP", local_address: "192.168.1.105:53118", remote_address: "13.107.246.40:443", remote_ip: "13.107.246.40", remote_port: 443, local_port: 53118, status: "ESTABLISHED" },
     { pid: 3420, process_name: "python.exe", protocol: "TCP", local_address: "127.0.0.1:8501", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 8501, status: "LISTEN" },
-    { pid: 4096, process_name: "Discord.exe", protocol: "UDP", local_address: "192.168.1.105:60442", remote_address: "162.159.130.233:443", remote_ip: "162.159.130.233", remote_port: 443, local_port: 60442, status: "ESTABLISHED" },
-    { pid: 812, process_name: "svchost.exe", protocol: "TCP", local_address: "0.0.0.0:135", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 135, status: "LISTEN" },
-    { pid: 6190, process_name: "MsMpEng.exe", protocol: "TCP", local_address: "192.168.1.105:54201", remote_address: "20.190.159.68:443", remote_ip: "20.190.159.68", remote_port: 443, local_port: 54201, status: "ESTABLISHED" },
-    { pid: 812, process_name: "svchost.exe", protocol: "UDP", local_address: "192.168.1.105:5353", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 5353, status: "NONE" }
+    { pid: secondProc.pid, process_name: secondProc.name, protocol: "UDP", local_address: "192.168.1.105:60442", remote_address: "162.159.130.233:443", remote_ip: "162.159.130.233", remote_port: 443, local_port: 60442, status: "ESTABLISHED" },
+    { pid: 812, process_name: primaryProc.name, protocol: "UDP", local_address: "192.168.1.105:5353", remote_address: "0.0.0.0:0", remote_ip: "0.0.0.0", remote_port: 0, local_port: 5353, status: "NONE" }
   ];
 
   if (sims.rat) {
     connections.unshift({
-      pid: 3392,
-      process_name: "svchost_updater.exe",
+      pid: profile.ratProc.pid,
+      process_name: profile.ratProc.name,
       protocol: "TCP",
       local_address: "192.168.1.105:51204",
       remote_address: "194.26.29.112:4444",
@@ -176,7 +368,7 @@ function buildTelemetrySnapshot(sims = {}, options = {}) {
   if (sims.remote) {
     connections.unshift({
       pid: 4104,
-      process_name: "AnyDesk.exe",
+      process_name: "AnyDesk",
       protocol: "TCP",
       local_address: "192.168.1.105:7070",
       remote_address: "185.220.101.44:7070",
@@ -221,32 +413,14 @@ function buildTelemetrySnapshot(sims = {}, options = {}) {
     }
   }
 
-  const parentChild = [
-    { parent_name: "wininit.exe", child_name: "services.exe", ppid: 492, pid: 552 },
-    { parent_name: "services.exe", child_name: "svchost.exe", ppid: 552, pid: 812 },
-    { parent_name: "services.exe", child_name: "MsMpEng.exe", ppid: 552, pid: 6190 },
-    { parent_name: "userinit.exe", child_name: "explorer.exe", ppid: 940, pid: 1024 },
-    { parent_name: "explorer.exe", child_name: "chrome.exe", ppid: 1024, pid: 4812 },
-    { parent_name: "explorer.exe", child_name: "Code.exe", ppid: 1024, pid: 2140 },
-    { parent_name: "Code.exe", child_name: "conhost.exe", ppid: 2140, pid: 2988 },
-    { parent_name: "conhost.exe", child_name: "python.exe", ppid: 2988, pid: 3420 }
-  ];
+  const parentChild = [...profile.parentChild];
   if (sims.rat) {
-    parentChild.unshift({ parent_name: "cmd.exe", child_name: "svchost_updater.exe", ppid: 3011, pid: 3392 });
+    parentChild.unshift({ parent_name: "shell", child_name: profile.ratProc.name, ppid: 3011, pid: profile.ratProc.pid });
   }
 
-  const startupItems = [
-    { name: "SecurityHealthSystray", path: "%windir%\\system32\\SecurityHealthSystray.exe", source: "HKLM\\Run" },
-    { name: "OneDrive", path: "C:\\Users\\Analyst\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe /background", source: "HKCU\\Run" },
-    { name: "Discord", path: "C:\\Users\\Analyst\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", source: "HKCU\\Run" },
-    { name: "Realtek Audio Console", path: "C:\\Program Files\\Realtek\\Audio\\HDA\\RtkAudUService64.exe", source: "HKLM\\Run" }
-  ];
+  const startupItems = [...profile.startup];
   if (sims.rat) {
-    startupItems.unshift({
-      name: "SystemHostUpdater (Flagged)",
-      path: "C:\\Users\\Analyst\\AppData\\Local\\Temp\\svchost_updater.exe --silent",
-      source: "HKCU\\Run"
-    });
+    startupItems.unshift(profile.ratStartup);
   }
 
   const metrics = {
@@ -272,8 +446,10 @@ function buildTelemetrySnapshot(sims = {}, options = {}) {
 
   return {
     mode: "cloud-demo",
-    hostname: "ai-rat-soc-edge-01",
-    logged_user: { username: "SOC-Analyst", terminal: "Web Console (Vercel)", login_time: metrics.boot_time },
+    device_profile: profile.id,
+    os_label: options.os_label || profile.os_label,
+    hostname: options.hostname || profile.hostname,
+    logged_user: { username: profile.user, terminal: profile.terminal, login_time: metrics.boot_time },
     metrics,
     processes,
     connections: annotatedConnections,

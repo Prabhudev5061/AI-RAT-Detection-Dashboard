@@ -12,6 +12,10 @@
     procFilter: "",
     severityFilter: "All",
     sims: { rat: false, camera: false, mic: false, remote: false },
+    deviceSelection: "auto",
+    activeAgentId: "",
+    availableAgents: [],
+    battery: { supported: false, level: null, charging: null },
     killedPids: new Set(),
     events: [],
     eventsSeeded: false,
@@ -39,15 +43,73 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
 
-  const detectedCores = Math.max(1, Math.min(128, Number(navigator.hardwareConcurrency) || 12));
+  function detectBrowserHardware() {
+    const ua = navigator.userAgent || "";
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const isMac = /Macintosh|Mac OS X/i.test(ua) && !isIOS;
+    const isWin = /Windows/i.test(ua);
+    const isLinux = /Linux/i.test(ua) && !isAndroid;
 
-  function simQueryString(includeCores = false) {
+    let osName = "Unknown OS";
+    if (isAndroid) osName = "Android";
+    else if (isIOS) osName = "iOS";
+    else if (isWin) osName = "Windows";
+    else if (isMac) osName = "macOS";
+    else if (isLinux) osName = "Linux";
+
+    let deviceType = "Desktop / Laptop";
+    if (/Mobi|iPhone|Android.*Mobile/i.test(ua)) deviceType = "Mobile Phone";
+    else if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) deviceType = "Tablet";
+
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    return {
+      osName,
+      deviceType,
+      cores: Math.max(1, Math.min(128, Number(navigator.hardwareConcurrency) || 12)),
+      ramGb: Number(navigator.deviceMemory) || null,
+      screen: `${window.screen.width} × ${window.screen.height} (@${window.devicePixelRatio || 1}x)`,
+      online: navigator.onLine ? "Online" : "Offline",
+      networkType: conn ? (conn.effectiveType || conn.type || "Unknown").toUpperCase() : "N/A",
+      downlink: conn && Number.isFinite(conn.downlink) ? `${conn.downlink} Mbps` : "N/A",
+      rtt: conn && Number.isFinite(conn.rtt) ? `${conn.rtt} ms` : "N/A"
+    };
+  }
+
+  function initBatteryWatcher() {
+    if (typeof navigator.getBattery !== "function") return;
+    navigator.getBattery().then((bat) => {
+      const update = () => {
+        state.battery = {
+          supported: true,
+          level: Math.round(bat.level * 100),
+          charging: bat.charging
+        };
+        render();
+      };
+      update();
+      bat.addEventListener("levelchange", update);
+      bat.addEventListener("chargingchange", update);
+    }).catch(() => {});
+  }
+
+  function simQueryString(includeDevice = false) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(state.sims)) {
       if (v) p.set(k, "1");
     }
-    if (includeCores) {
-      p.set("cores", String(detectedCores));
+    if (includeDevice) {
+      if (state.activeAgentId) {
+        p.set("agent", state.activeAgentId);
+      } else {
+        const hw = detectBrowserHardware();
+        p.set("device", state.deviceSelection);
+        if (state.deviceSelection === "auto") {
+          p.set("cores", String(hw.cores));
+          p.set("os", hw.osName);
+          if (hw.ramGb) p.set("ram", String(hw.ramGb));
+        }
+      }
     }
     const str = p.toString();
     return str ? `?${str}` : "";
@@ -377,12 +439,35 @@
     document.getElementById("liveUpTotal").textContent = `${metrics.sent_mb} MB total`;
     document.getElementById("liveDownSpeed").textContent = `${metrics.recv_speed_kbps} KB/s`;
     document.getElementById("liveDownTotal").textContent = `${metrics.recv_mb} MB total`;
+    const isLiveAgent = snap.mode === "live-agent";
+    const chip = document.getElementById("deviceModeChip");
+    if (chip) {
+      chip.className = `device-mode-chip ${isLiveAgent ? "live" : ""}`;
+      chip.textContent = isLiveAgent
+        ? `● Live Agent: ${snap.hostname}`
+        : `Profile: ${snap.os_label || snap.device_profile || "Cloud"}`;
+    }
     document.getElementById("envInfoList").innerHTML = `
       <dt>Host Name</dt><dd>${esc(hostname)}</dd>
+      <dt>Operating System</dt><dd>${esc(snap.os_label || "Unknown")}</dd>
       <dt>Active User</dt><dd>${esc(logged_user.username)} (${esc(logged_user.terminal)})</dd>
       <dt>System Boot</dt><dd>${esc(metrics.boot_time)}</dd>
       <dt>Running PIDs</dt><dd>${metrics.total_processes - state.killedPids.size}</dd>
-      <dt>Mode</dt><dd>Vercel Serverless (Demo Telemetry)</dd>
+      <dt>Telemetry Source</dt><dd>${isLiveAgent ? "Live Remote Agent (psutil)" : "Browser API + Cloud Profile"}</dd>
+    `;
+
+    const hw = detectBrowserHardware();
+    const batteryText = state.battery.supported
+      ? `${state.battery.level}% ${state.battery.charging ? "(Charging)" : "(Discharging)"}`
+      : "Not exposed by browser";
+    document.getElementById("browserDeviceList").innerHTML = `
+      <dt>Device Type</dt><dd>${esc(hw.deviceType)}</dd>
+      <dt>Detected OS</dt><dd>${esc(hw.osName)}</dd>
+      <dt>CPU Cores</dt><dd>${hw.cores} logical cores</dd>
+      <dt>Approx RAM</dt><dd>${hw.ramGb ? `${hw.ramGb} GB` : "Not exposed by browser"}</dd>
+      <dt>Battery</dt><dd>${esc(batteryText)}</dd>
+      <dt>Network</dt><dd>${esc(hw.online)} · ${esc(hw.networkType)} (${esc(hw.downlink)}, RTT ${esc(hw.rtt)})</dd>
+      <dt>Screen</dt><dd>${esc(hw.screen)}</dd>
     `;
 
     // Full Process Page
@@ -479,6 +564,25 @@
       </tr>`).join("") || `<tr><td colspan="7" class="muted">No events matching filter.</td></tr>`;
   }
 
+  function syncAgentOptions(agents = []) {
+    const sel = document.getElementById("deviceSelector");
+    if (!sel) return;
+    sel.querySelectorAll("option[data-agent='1']").forEach((opt) => opt.remove());
+    for (const ag of agents) {
+      const opt = document.createElement("option");
+      opt.value = `agent:${ag.id}`;
+      opt.dataset.agent = "1";
+      opt.textContent = `🟢 LIVE: ${ag.hostname} (${ag.os})`;
+      sel.appendChild(opt);
+    }
+    if (state.activeAgentId && agents.some((a) => a.id === state.activeAgentId)) {
+      sel.value = `agent:${state.activeAgentId}`;
+    } else if (state.activeAgentId) {
+      state.activeAgentId = "";
+      sel.value = state.deviceSelection;
+    }
+  }
+
   async function fetchTelemetry() {
     try {
       const res = await fetch(`/api/telemetry${simQueryString(true)}`, { cache: "no-store" });
@@ -487,6 +591,9 @@
       if (!state.eventsSeeded && Array.isArray(snap.baseline_events)) {
         state.events = snap.baseline_events;
         state.eventsSeeded = true;
+      }
+      if (Array.isArray(snap.available_agents)) {
+        syncAgentOptions(snap.available_agents);
       }
       state.lastSnapshot = snap;
       pushHistory(snap.metrics);
@@ -576,6 +683,35 @@
       render();
     });
 
+    // Device Selector
+    document.getElementById("deviceSelector").addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (val.startsWith("agent:")) {
+        state.activeAgentId = val.slice(6);
+      } else {
+        state.activeAgentId = "";
+        state.deviceSelection = val;
+      }
+      state.history = { labels: [], cpu: [], ram: [], disk: [], up: [], down: [] };
+      state.killedPids.clear();
+      fetchTelemetry();
+    });
+
+    // Copy agent.py command
+    const copyBtn = document.getElementById("copyAgentCmdBtn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const txt = document.getElementById("agentCmdText").textContent;
+        try {
+          await navigator.clipboard.writeText(txt);
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy"; }, 1800);
+        } catch {
+          copyBtn.textContent = "Select & Copy";
+        }
+      });
+    }
+
     // Controls
     document.getElementById("autoRefreshToggle").addEventListener("change", (e) => {
       state.autoRefresh = e.target.checked;
@@ -627,7 +763,7 @@
 
     // Reports
     const triggerDownload = (format) => {
-      const qs = simQueryString(format === "pdf");
+      const qs = simQueryString(true);
       const url = `/api/report?format=${encodeURIComponent(format)}${qs ? "&" + qs.slice(1) : ""}`;
       window.location.href = url;
     };
@@ -656,6 +792,11 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const cmdEl = document.getElementById("agentCmdText");
+    if (cmdEl && window.location.origin.startsWith("http")) {
+      cmdEl.textContent = `python agent.py --url ${window.location.origin} --device my-device`;
+    }
+    initBatteryWatcher();
     updateClock();
     setInterval(updateClock, 1000);
     initCharts();

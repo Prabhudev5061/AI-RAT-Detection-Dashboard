@@ -6,13 +6,22 @@ const {
   buildConnectionsCsv,
   buildPdfReport
 } = require("./_engine");
+const { getAgent } = require("./ingest");
 
 module.exports = (req, res) => {
   try {
     const query = req.query || {};
     const format = String(query.format || "pdf").toLowerCase();
     const sims = parseSimParams(query);
-    const snapshot = buildTelemetrySnapshot(sims, { cores: query.cores });
+    const live = query.agent ? getAgent(String(query.agent)) : null;
+    const snapshot = live
+      ? live.snapshot
+      : buildTelemetrySnapshot(sims, {
+          device: query.device || "auto",
+          cores: query.cores,
+          ram: query.ram,
+          os: query.os
+        });
     const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
 
     if (format === "processes") {

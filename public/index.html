@@ -41,6 +41,21 @@
       <div class="sidebar-divider"></div>
 
       <div class="quick-controls">
+        <h5>📱 Target Device</h5>
+        <select id="deviceSelector" aria-label="Select device to monitor">
+          <option value="auto">This Device (Auto)</option>
+          <option value="android">Android Phone</option>
+          <option value="ios">iPhone / iPad</option>
+          <option value="windows">Windows Laptop</option>
+          <option value="linux">Linux Workstation</option>
+          <option value="macos">macOS MacBook</option>
+        </select>
+        <div class="device-mode-chip" id="deviceModeChip">Auto-Detect</div>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="quick-controls">
         <h5>⚙️ Quick Controls</h5>
         <label class="toggle-row">
           <input type="checkbox" id="autoRefreshToggle" checked />
@@ -267,6 +282,22 @@
               <h6>System & Environment Status</h6>
               <dl class="info-list" id="envInfoList"></dl>
             </div>
+            <div class="card info-card">
+              <h6>📡 Live Browser Telemetry (Actual Opening Device)</h6>
+              <p class="muted small" style="margin:0 0 10px;">Real hardware &amp; sensor signals exposed by your browser APIs (no install required).</p>
+              <dl class="info-list" id="browserDeviceList"></dl>
+            </div>
+          </div>
+        </div>
+
+        <div class="card section-gap">
+          <h6>🔌 Stream Real OS Stats From Any Device (<code>agent.py</code>)</h6>
+          <p class="muted small">
+            Browsers sandbox OS processes, sockets, and per-core CPU %. To stream <strong>real live OS metrics</strong> from any Windows, Linux, macOS, or Android (Termux) device into this dashboard, run:
+          </p>
+          <div class="cmd-box">
+            <code id="agentCmdText">python agent.py --url https://ai-rat-detection-dashboard.vercel.app --device my-device</code>
+            <button class="btn btn-secondary" id="copyAgentCmdBtn">Copy</button>
           </div>
         </div>
       </section>
